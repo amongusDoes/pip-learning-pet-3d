@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'sprites.js', '.github/workflows/android.yml']
+    paths: ['index.html', 'sprites.js', 'sprites2.js', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir www
-          cp index.html sprites.js www/
+          cp index.html sprites.js sprites2.js www/
 
       - name: Create Android project
         run: |
