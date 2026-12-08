@@ -1,21 +1,29 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Pip - a pet that learns</title>
+<title>Pip - a human that learns</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#bfe3ff;font-family:system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe8ff;font-family:system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
 canvas{display:block}
-#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 0;color:#16324a;font-size:12px;pointer-events:none;text-shadow:0 1px 0 #fff8}
-.bar{height:8px;border-radius:4px;background:#ffffff90;overflow:hidden;margin:3px 0 6px;max-width:220px}
-.bar i{display:block;height:100%;width:50%;background:#ff7a59}
-#btns{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 10px)}
-button{font-size:20px;border:0;border-radius:14px;padding:10px 14px;background:#ffffffe0;box-shadow:0 2px 8px #0003}
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0;color:#14304a;font-size:12px;letter-spacing:.2px;pointer-events:none}
+#hud b{font-size:15px}
+.bar{height:7px;border-radius:4px;background:#ffffffa0;overflow:hidden;margin:4px 0 6px;max-width:200px}
+.bar i{display:block;height:100%;width:50%;background:#ef6b4a;border-radius:4px}
+#btns{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 12px)}
+button{display:flex;align-items:center;gap:6px;min-width:52px;height:52px;justify-content:center;border:0;border-radius:26px;padding:0 16px;background:#ffffffe6;color:#14304a;font-weight:600;box-shadow:0 3px 12px #0003}
 button:active{transform:scale(.94)}
-#tip{position:fixed;left:0;right:0;bottom:78px;text-align:center;color:#16324a;font-size:12px;pointer-events:none;transition:opacity 2s}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tip{position:fixed;left:0;right:0;bottom:86px;text-align:center;color:#14304a;font-size:12px;pointer-events:none;transition:opacity 2s}
 </style></head><body>
 <div id="hud"><b>Pip</b> <span id="mood"></span><div class="bar"><i id="hb"></i></div><div id="st"></div></div>
-<div id="tip">Tap the ground to drop food. Drag to turn the camera. 👍 / 👎 teach Pip.</div>
-<div id="btns"><button id="pr">👍</button><button id="sc">👎</button><button id="sp">⏩ 1×</button><button id="rs">🧠↺</button></div>
+<div id="tip">Tap the ground to drop food. Drag to turn the camera. Praise or scold to teach Pip.</div>
+<div id="btns">
+<button id="pr" aria-label="Praise"><svg viewBox="0 0 24 24"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg></button>
+<button id="sc" aria-label="Scold"><svg viewBox="0 0 24 24"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg></button>
+<button id="sp" aria-label="Speed"><svg viewBox="0 0 24 24"><path d="M13 19l9-7-9-7zM2 19l9-7-9-7z"/></svg><span id="spt">1x</span></button>
+<button id="rs" aria-label="Reset brain"><svg viewBox="0 0 24 24"><path d="M1 4v6h6M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="three.min.js"><\/script>')</script>
 <script>
 const A=8,R=Math.random,TAU=Math.PI*2,$=i=>document.getElementById(i);
 const wrap=a=>{while(a>Math.PI)a-=TAU;while(a<-Math.PI)a+=TAU;return a};
@@ -23,47 +31,52 @@ const gauss=()=>(R()+R()+R()+R()-2)*1.73,cl=v=>Math.max(-4,Math.min(4,v)),clamp=
 
 /* ---------- Scene ---------- */
 const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xbfe3ff);scene.fog=new THREE.Fog(0xbfe3ff,18,45);
-const cam=new THREE.PerspectiveCamera(50,1,.1,100);
-scene.add(new THREE.HemisphereLight(0xffffff,0x6a8a5a,.95));
-const sun=new THREE.DirectionalLight(0xfff2d6,.7);sun.position.set(5,10,4);scene.add(sun);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xcfe8ff);scene.fog=new THREE.Fog(0xcfe8ff,20,50);
+const cam=new THREE.PerspectiveCamera(48,1,.1,100);
+scene.add(new THREE.HemisphereLight(0xffffff,0x7a9a6a,.85));
+const sun=new THREE.DirectionalLight(0xfff0d8,.9);sun.position.set(6,10,5);scene.add(sun);
 function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
 addEventListener('resize',size);size();
-const mat=(c,e)=>new THREE.MeshLambertMaterial({color:c,emissive:e||0});
+const mat=(c,e)=>new THREE.MeshStandardMaterial({color:c,emissive:e||0,roughness:.65,metalness:0});
 const add=(g,m,x,y,z,p)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);(p||scene).add(o);return o};
-const cv=document.createElement('canvas');cv.width=cv.height=64;const cx=cv.getContext('2d');
-cx.fillStyle='#7cc46a';cx.fillRect(0,0,64,64);cx.fillStyle='#72b961';cx.fillRect(0,0,32,32);cx.fillRect(32,32,32,32);
-const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(A,A);tex.magFilter=THREE.NearestFilter;
-const ground=add(new THREE.PlaneGeometry(A*2,A*2),new THREE.MeshLambertMaterial({map:tex}),0,0,0);ground.rotation.x=-Math.PI/2;
+const cv=document.createElement('canvas');cv.width=cv.height=256;const cx=cv.getContext('2d');cx.fillStyle='#74c063';cx.fillRect(0,0,256,256);
+for(let i=0;i<260;i++){const x=R()*256,y=R()*256,r=8+R()*26,g=cx.createRadialGradient(x,y,0,x,y,r);const c=R()<.5?'90,170,80':'130,205,110';g.addColorStop(0,'rgba('+c+',.35)');g.addColorStop(1,'rgba('+c+',0)');cx.fillStyle=g;cx.fillRect(x-r,y-r,r*2,r*2)}
+const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(3,3);
+const ground=add(new THREE.PlaneGeometry(A*2,A*2),new THREE.MeshStandardMaterial({map:tex,roughness:1}),0,0,0);ground.rotation.x=-Math.PI/2;
 add(new THREE.PlaneGeometry(140,140),mat(0x5fa05a),0,-.03,0).rotation.x=-Math.PI/2;
-for(const[x,z,w,d]of[[0,A,A*2+.4,.3],[0,-A,A*2+.4,.3],[A,0,.3,A*2],[-A,0,.3,A*2]])add(new THREE.BoxGeometry(w,.5,d),mat(0xc89b6a),x,.25,z);
-for(let i=0;i<14;i++){const a=i/14*TAU+R()*.3,r=A+3+R()*7,x=Math.cos(a)*r,z=Math.sin(a)*r,s=.8+R()*.8;
- add(new THREE.CylinderGeometry(.2*s,.25*s,1.2*s,6),mat(0x8a5a3a),x,.6*s,z);add(new THREE.ConeGeometry(1.1*s,2.4*s,7),mat(0x3f8f4a),x,2*s,z)}
+for(const[x,z,w,d]of[[0,A,A*2+.4,.3],[0,-A,A*2+.4,.3],[A,0,.3,A*2],[-A,0,.3,A*2]])add(new THREE.BoxGeometry(w,.45,d),mat(0xd9b88a),x,.22,z);
+for(let i=0;i<14;i++){const a=i/14*TAU+R()*.3,r=A+3+R()*7,x=Math.cos(a)*r,z=Math.sin(a)*r,s=.8+R()*.7,g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ add(new THREE.CylinderGeometry(.18*s,.26*s,1.5*s,16),mat(0x8a6244),0,.75*s,0,g);
+ for(const[a,b,c,q]of[[0,2,0,1.1],[.5,2.6,.2,.8],[-.4,2.5,-.3,.85]]){const o=add(new THREE.SphereGeometry(q*s,24,18),mat(0x4a9a52),a*s,b*s,c*s,g);o.scale.y=.9}}
 
-/* ---------- Pip ---------- */
+/* ---------- Pip: a small human ---------- */
 const pet={x:0,z:0,y:0,vy:0,th:0,sp:0,a:[0,0,0],touch:0,wag:0,look:0,g:new THREE.Group()};
-add(new THREE.SphereGeometry(.45,16,12),mat(0xff9a4d),0,.75,0,pet.g).scale.set(1,.85,1.35);
-const head=new THREE.Group();head.position.set(0,1.1,.55);pet.g.add(head);
-add(new THREE.SphereGeometry(.34,16,12),mat(0xffb066),0,0,0,head);
-for(const s of[-1,1]){add(new THREE.ConeGeometry(.12,.3,6),mat(0xe8782f),s*.2,.32,0,head).rotation.z=-s*.25;
- add(new THREE.SphereGeometry(.09,10,8),mat(0xffffff),s*.13,.07,.27,head);add(new THREE.SphereGeometry(.05,8,6),mat(0x111111),s*.13,.07,.34,head)}
-add(new THREE.SphereGeometry(.06,8,6),mat(0x2a1a14),0,-.05,.34,head);
-const tail=new THREE.Group();tail.position.set(0,.9,-.6);pet.g.add(tail);add(new THREE.SphereGeometry(.13,10,8),mat(0xe8782f),0,.12,-.1,tail);
-const legs=[];for(const[x,z]of[[-.25,.4],[.25,.4],[-.25,-.4],[.25,-.4]]){const l=new THREE.Group();l.position.set(x,.5,z);pet.g.add(l);
- add(new THREE.CylinderGeometry(.075,.07,.5,8),mat(0xe8782f),0,-.25,0,l);add(new THREE.SphereGeometry(.09,8,6),mat(0x5a3a2a),0,-.5,.03,l);legs.push(l)}
+const hum=new THREE.Group();hum.scale.setScalar(.8);pet.g.add(hum);
+const skin=mat(0xf0c4a0),shirt=mat(0x3f7fd6),pants=mat(0x2f3b52),hair=mat(0x3a2a22),shoe=mat(0xf4f4f4),dark=mat(0x1b1b1b);
+const Sp=(r,sx,sy,sz,m,x,y,z,p)=>{const o=add(new THREE.SphereGeometry(r,28,20),m,x,y,z,p);o.scale.set(sx,sy,sz);return o};
+const Cy=(rt,rb,h,m,x,y,z,p)=>add(new THREE.CylinderGeometry(rt,rb,h,28),m,x,y,z,p);
+Cy(.2,.17,.48,shirt,0,.88,0,hum);Sp(.2,1.05,.55,.78,shirt,0,1.12,0,hum);Sp(.18,1,.7,.85,pants,0,.64,0,hum);Cy(.07,.08,.14,skin,0,1.24,0,hum);
+const head=new THREE.Group();head.position.set(0,1.45,0);hum.add(head);
+Sp(.21,.95,1.08,1,skin,0,0,0,head);
+const cap=add(new THREE.SphereGeometry(.225,28,20,0,TAU,0,Math.PI*.56),hair,0,.015,-.015,head);cap.rotation.x=-.25;
+for(const s of[-1,1])Sp(.028,1,1.2,.8,dark,s*.08,.02,.19,head);
+const mkLimb=(x,y,m1,m2,l1,l2,r)=>{const g=new THREE.Group();g.position.set(x,y,0);hum.add(g);
+ Cy(r,r*.9,l1,m1,0,-l1/2,0,g);Sp(r*.92,1,1,1,m1,0,-l1,0,g);Cy(r*.9,r*.8,l2,m2,0,-l1-l2/2,0,g);return g};
+const arms=[-1,1].map(s=>{const g=mkLimb(s*.27,1.12,shirt,skin,.3,.28,.055);Sp(.05,1,1.1,1,skin,0,-.62,0,g);return g});
+const legs=[-1,1].map(s=>{const g=mkLimb(s*.1,.64,pants,pants,.32,.3,.082);Sp(.075,1,.7,1.7,shoe,0,-.64,.05,g);return g});
 scene.add(pet.g);
-const shadow=add(new THREE.CircleGeometry(.6,16),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.25}),0,.02,0);shadow.rotation.x=-Math.PI/2;
+const shadow=add(new THREE.CircleGeometry(.5,24),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.22}),0,.02,0);shadow.rotation.x=-Math.PI/2;
 
 /* ---------- World objects ---------- */
 const foods=[],props=[];let hunger=.5;
 function dropFood(x,z){x=clamp(x,-A+.6,A-.6);z=clamp(z,-A+.6,A-.6);
- const g=new THREE.Group();add(new THREE.SphereGeometry(.25,12,10),mat(0xe83a3a,0x330000),0,0,0,g);add(new THREE.ConeGeometry(.07,.16,5),mat(0x3fa04a),0,.27,0,g);scene.add(g);
+ const g=new THREE.Group();Sp(.25,1,.92,1,mat(0xdc3a35,0x2a0505),0,0,0,g);Cy(.012,.012,.1,mat(0x5a3a22),0,.25,0,g);scene.add(g);
  foods.push({x,z,m:g});if(foods.length>6){const o=foods.shift();scene.remove(o.m)}}
 function spawnFood(){let x,z;do{x=(R()*2-1)*(A-1),z=(R()*2-1)*(A-1)}while(Math.hypot(x-pet.x,z-pet.z)<3);dropFood(x,z)}
 function addProp(m,r,h,k){m.position.y=h/2;scene.add(m);props.push({m,r,h,k,x:(R()*2-1)*(A-3),z:(R()*2-1)*(A-3),vx:0,vz:0,ball:r<.5})}
-addProp(new THREE.Mesh(new THREE.SphereGeometry(.45,14,10),mat(0x4a8cff)),.45,.9,1.2);
-addProp(new THREE.Mesh(new THREE.BoxGeometry(1,.8,1),mat(0xb5834f)),.55,.8,.5);
-addProp(new THREE.Mesh(new THREE.BoxGeometry(1,.8,1),mat(0xa0703f)),.55,.8,.5);
+addProp(new THREE.Mesh(new THREE.SphereGeometry(.45,32,24),mat(0x4a8cff)),.45,.9,1.2);
+addProp(new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.8,32),mat(0xb5834f)),.55,.8,.5);
+addProp(new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.8,32),mat(0xa65f45)),.55,.8,.5);
 spawnFood();
 
 /* ---------- Brain: tiny actor-critic network that learns online ---------- */
@@ -77,7 +90,7 @@ function fwd(x){const h=new Float32Array(NH);
  for(let j=0;j<NH;j++){let s=B.b1[j];for(let i=0;i<NI;i++)s+=B.W1[j*NI+i]*x[i];h[j]=Math.tanh(s)}
  const mu=[];for(let k=0;k<NA;k++){let s=B.ba[k];for(let j=0;j<NH;j++)s+=B.Wa[k*NH+j]*h[j];mu.push(s)}
  let v=B.bc;for(let j=0;j<NH;j++)v+=B.wc[j]*h[j];return{h,mu,v}}
-function learn(q,r,v2){ // TD(0) actor-critic, one gradient step per decision
+function learn(q,r,v2){
  const d=clamp(r+.97*v2-q.v,-3,3),la=.006*d,lc=.02*d,dh=new Float32Array(NH);
  for(let k=0;k<NA;k++){const dm=la*q.eps[k]/q.sig;
   for(let j=0;j<NH;j++){dh[j]+=dm*B.Wa[k*NH+j];B.Wa[k*NH+j]=cl(B.Wa[k*NH+j]+dm*q.h[j])}B.ba[k]=cl(B.ba[k]+dm)}
@@ -91,13 +104,13 @@ function sense(){const p=pet,[f,fd]=nearest(foods),[o,od]=nearest(props);
  const x=[Math.sin(fr),Math.cos(fr),1/(1+fd),Math.sin(or),Math.cos(or),1/(1+od),hunger,p.sp/3,1-Math.min(1,t/4),Math.sin(cr),Math.cos(cr),p.y>.05?1:0,p.touch,1];
  p.touch=0;p.look=fr;return{x,fd:f?fd:null,f}}
 function decide(){const s=sense(),p=pet;
- if(s.fd!=null&&lastD!=null&&lastF===s.f)rAcc+=(lastD-s.fd)*(.3+hunger)*1.2; // drive: getting closer to food feels good when hungry
+ if(s.fd!=null&&lastD!=null&&lastF===s.f)rAcc+=(lastD-s.fd)*(.3+hunger)*1.2;
  lastD=s.fd;lastF=s.f;
- const k=Math.floor((p.x+A)/1.6)+','+Math.floor((p.z+A)/1.6),n=seen[k]||0;seen[k]=n+1;rAcc+=.12/Math.sqrt(1+n)*(1-.6*hunger); // curiosity: new places feel good
+ const k=Math.floor((p.x+A)/1.6)+','+Math.floor((p.z+A)/1.6),n=seen[k]||0;seen[k]=n+1;rAcc+=.12/Math.sqrt(1+n)*(1-.6*hunger);
  const e=fwd(s.x);if(prev)learn(prev,rAcc,e.v);avgR+=(rAcc-avgR)*.01;
  const sig=Math.max(.22,.6-B.steps/15000*.38),a=[];
  for(let i=0;i<NA;i++){eps[i]=.85*eps[i]+.53*gauss();a.push(clamp(e.mu[i]+sig*eps[i],-1,1))}
- rAcc=-.01*(Math.abs(a[0])+.5*Math.abs(a[1])+(a[2]>.4?1:0)); // effort costs a little
+ rAcc=-.01*(Math.abs(a[0])+.5*Math.abs(a[1])+(a[2]>.4?1:0));
  p.a=a;prev={x:s.x,h:e.h,eps:eps.slice(),sig,v:e.v};B.steps++;if(B.steps%300==0)save()}
 
 /* ---------- Physics (the brain only outputs forward, turn, jump) ---------- */
@@ -110,7 +123,7 @@ function tick(){const dt=1/60,p=pet,a=p.a;if(tickN++%6==0)decide();
  const L=A-.5;if(Math.abs(p.x)>L){p.x=Math.sign(p.x)*L;p.sp*=.5;rAcc-=.02}if(Math.abs(p.z)>L){p.z=Math.sign(p.z)*L;p.sp*=.5;rAcc-=.02}
  for(const o of props){o.x+=o.vx*dt;o.z+=o.vz*dt;o.vx*=.985;o.vz*=.985;const lim=A-o.r;
   if(Math.abs(o.x)>lim){o.x=Math.sign(o.x)*lim;o.vx*=-.5}if(Math.abs(o.z)>lim){o.z=Math.sign(o.z)*lim;o.vz*=-.5}
-  const dx=o.x-p.x,dz=o.z-p.z,d=Math.hypot(dx,dz)||.01,m=o.r+.45;
+  const dx=o.x-p.x,dz=o.z-p.z,d=Math.hypot(dx,dz)||.01,m=o.r+.4;
   if(d<m&&p.y<o.h){const nx=dx/d,nz=dz/d;o.x+=nx*(m-d);o.z+=nz*(m-d);const f=(Math.abs(p.sp)+.5)*o.k*.25;
    o.vx=clamp(o.vx+nx*f,-6,6);o.vz=clamp(o.vz+nz*f,-6,6);p.touch=1;rAcc+=.01*(1-.5*hunger)}}
  for(let i=foods.length-1;i>=0;i--){const f=foods[i];if(Math.hypot(f.x-p.x,f.z-p.z)<.65&&p.y<.6){
@@ -123,8 +136,8 @@ cvs.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,lx:e.client
 cvs.addEventListener('pointermove',e=>{if(!down)return;if(Math.abs(e.clientX-down.x)>6)down.moved=true;if(down.moved){camYaw-=(e.clientX-down.lx)*.008;down.lx=e.clientX}});
 cvs.addEventListener('pointerup',e=>{if(down&&!down.moved){m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight*2-1));rc.setFromCamera(m2,cam);const h=rc.intersectObject(ground)[0];if(h)dropFood(h.point.x,h.point.z)}down=null});
 const react=(d,e)=>{rAcc+=d;flash=90;flashE=e;pet.wag=d>0?1:0};
-$('pr').onclick=()=>react(3,'🥰');$('sc').onclick=()=>react(-3,'😠');
-let S=1;$('sp').onclick=()=>{S=S==1?3:S==3?8:1;$('sp').textContent='⏩ '+S+'×'};
+$('pr').onclick=()=>react(3,'Happy');$('sc').onclick=()=>react(-3,'Upset');
+let S=1;$('sp').onclick=()=>{S=S==1?3:S==3?8:1;$('spt').textContent=S+'x'};
 $('rs').onclick=()=>{B=newBrain();prev=null;seen={};eaten=0;avgR=0;try{localStorage.removeItem(KEY)}catch(e){}};
 setTimeout(()=>$('tip').style.opacity=0,7000);
 
@@ -132,18 +145,20 @@ setTimeout(()=>$('tip').style.opacity=0,7000);
 const ct={x:0,z:0};let acc=0,last=performance.now(),ph=0,fr=0;
 function frame(t){requestAnimationFrame(frame);const dtF=Math.min(.1,(t-last)/1000);last=t;
  acc+=dtF*S;while(acc>=1/60){tick();acc-=1/60}
- const p=pet;pet.g.position.set(p.x,p.y,p.z);pet.g.rotation.y=p.th;pet.g.scale.y=1+clamp(p.vy*.025,-.15,.15);
- ph+=dtF*Math.abs(p.sp)*4;const amp=.7*Math.min(1,Math.abs(p.sp)/2)*(p.y>.05?.3:1);
- legs.forEach((l,i)=>l.rotation.x=Math.sin(ph+[0,Math.PI,Math.PI,0][i])*amp);
- head.rotation.y+=(clamp(p.look,-.8,.8)-head.rotation.y)*.1;
- tail.rotation.y=Math.sin(t*.02)*(.2+.7*p.wag);
+ const p=pet;pet.g.position.set(p.x,p.y,p.z);pet.g.rotation.y=p.th;
+ ph+=dtF*Math.abs(p.sp)*3.2;const air=p.y>.05,amp=.75*Math.min(1,Math.abs(p.sp)/2)*(air?.4:1),sg=p.sp<0?-1:1;
+ legs.forEach((l,i)=>l.rotation.x=Math.sin(ph+Math.PI*i)*amp*sg);
+ arms.forEach((a,i)=>{const w=i==1&&p.wag>.15;a.rotation.x+=((w?0:air?-2.4:-Math.sin(ph+Math.PI*i)*amp*.9*sg)-a.rotation.x)*.25;
+  a.rotation.z+=((i==1?(w?p.wag*(2.3+.35*Math.sin(t*.015)):.06):-.06)-a.rotation.z)*.25});
+ hum.position.y=Math.abs(Math.sin(ph))*.04*Math.min(1,Math.abs(p.sp)/2);hum.rotation.x=clamp(p.sp*.03,-.05,.1);
+ head.rotation.y+=(clamp(p.look,-.9,.9)-head.rotation.y)*.1;
  shadow.position.set(p.x,.03,p.z);shadow.scale.setScalar(1-Math.min(.5,p.y*.4));
  for(const f of foods){f.m.position.set(f.x,.4+.06*Math.sin(t*.004+f.x),f.z);f.m.rotation.y+=.02}
  for(const o of props){o.m.position.set(o.x,o.h/2,o.z);if(o.ball){o.m.rotation.x+=o.vz*dtF/o.r;o.m.rotation.z-=o.vx*dtF/o.r}}
- ct.x+=(p.x-ct.x)*.08;ct.z+=(p.z-ct.z)*.08;cam.position.set(ct.x+Math.sin(camYaw)*9,7,ct.z+Math.cos(camYaw)*9);cam.lookAt(ct.x,.6,ct.z);
+ ct.x+=(p.x-ct.x)*.08;ct.z+=(p.z-ct.z)*.08;cam.position.set(ct.x+Math.sin(camYaw)*8,6.5,ct.z+Math.cos(camYaw)*8);cam.lookAt(ct.x,.7,ct.z);
  ren.render(scene,cam);
  if(fr++%10==0){flash=Math.max(0,flash-10);$('hb').style.width=hunger*100+'%';
-  $('mood').textContent=flash?flashE:hunger>.7?'😫 hungry':hunger<.25?'😋 full':'😐';
-  $('st').textContent='🍎 '+eaten+'  ·  🧠 '+B.steps+' steps  ·  reward '+avgR.toFixed(2)}}
+  $('mood').textContent=flash?flashE:hunger>.7?'Hungry':hunger<.25?'Full':'Okay';
+  $('st').textContent='Meals '+eaten+'  \u00b7  Steps '+B.steps+'  \u00b7  Reward '+avgR.toFixed(2)}}
 requestAnimationFrame(frame);
 </script></body></html>
