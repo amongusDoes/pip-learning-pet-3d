@@ -80,9 +80,9 @@ addProp(new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.8,32),mat(0xa65f45)),.5
 spawnFood();
 
 /* ---------- Brain: tiny actor-critic network that learns online ---------- */
-const NI=14,NH=24,NA=3,KEY='pip-brain-v1';
+const NI=14,NH=24,NA=3,KEY='pip-brain-v2';
 const rn=(n,s)=>Float32Array.from({length:n},()=>(R()+R()+R()-1.5)*s);
-const newBrain=()=>({W1:rn(NH*NI,.5),b1:new Float32Array(NH),Wa:rn(NA*NH,.1),ba:new Float32Array(NA),wc:rn(NH,.1),bc:0,steps:0});
+const newBrain=()=>({W1:rn(NH*NI,.5),b1:new Float32Array(NH),Wa:rn(NA*NH,.1),ba:Float32Array.from([0,0,-.7]),wc:rn(NH,.1),bc:0,steps:0});
 let B=newBrain(),prev=null,rAcc=0,lastD=null,lastF=null,avgR=0,eaten=0,seen={},eps=[0,0,0],flash=0,flashE='';
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s){for(const k of['W1','b1','Wa','ba','wc'])B[k]=Float32Array.from(s[k]);B.bc=s.bc;B.steps=s.steps;eaten=s.eaten||0}}catch(e){}
 function save(){try{const o={bc:B.bc,steps:B.steps,eaten};for(const k of['W1','b1','Wa','ba','wc'])o[k]=Array.from(B[k]);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
@@ -110,14 +110,14 @@ function decide(){const s=sense(),p=pet;
  const e=fwd(s.x);if(prev)learn(prev,rAcc,e.v);avgR+=(rAcc-avgR)*.01;
  const sig=Math.max(.22,.6-B.steps/15000*.38),a=[];
  for(let i=0;i<NA;i++){eps[i]=.85*eps[i]+.53*gauss();a.push(clamp(e.mu[i]+sig*eps[i],-1,1))}
- rAcc=-.01*(Math.abs(a[0])+.5*Math.abs(a[1])+(a[2]>.4?1:0));
+ rAcc=-.01*(Math.abs(a[0])+.5*Math.abs(a[1])+(a[2]>.75?1:0));
  p.a=a;prev={x:s.x,h:e.h,eps:eps.slice(),sig,v:e.v};B.steps++;if(B.steps%300==0)save()}
 
 /* ---------- Physics (the brain only outputs forward, turn, jump) ---------- */
 let tickN=0;
 function tick(){const dt=1/60,p=pet,a=p.a;if(tickN++%6==0)decide();
  const tgt=a[0]>0?a[0]*3.2:a[0]*1.2;p.sp+=(tgt-p.sp)*Math.min(1,dt*6);p.th+=a[1]*3.5*dt;
- if(a[2]>.4&&p.y<=.001)p.vy=5.2;
+ if(a[2]>.75&&p.y<=.001&&tickN-(p.lj||-99)>60){p.vy=5.2;p.lj=tickN;rAcc-=.12}
  p.vy-=14*dt;p.y=Math.max(0,p.y+p.vy*dt);if(p.y===0&&p.vy<0)p.vy=0;
  const air=p.y>.05?.6:1;p.x+=Math.sin(p.th)*p.sp*dt*air;p.z+=Math.cos(p.th)*p.sp*dt*air;
  const L=A-.5;if(Math.abs(p.x)>L){p.x=Math.sign(p.x)*L;p.sp*=.5;rAcc-=.02}if(Math.abs(p.z)>L){p.z=Math.sign(p.z)*L;p.sp*=.5;rAcc-=.02}
