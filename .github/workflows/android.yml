@@ -38,6 +38,7 @@ jobs:
       - name: Create Android project
         run: |
           npx cap init Pip com.pip.pet --web-dir=www
+          node -e "const fs=require('fs'),f='capacitor.config.json',c=JSON.parse(fs.readFileSync(f));c.plugins={CapacitorHttp:{enabled:true}};c.server={androidScheme:'https',cleartext:true};fs.writeFileSync(f,JSON.stringify(c,null,2))"
           npx cap add android
           npx cap sync android
 
