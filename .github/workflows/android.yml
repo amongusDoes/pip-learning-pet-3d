@@ -27,12 +27,13 @@ jobs:
       - name: Install Capacitor and three.js (bundled so the app works offline)
         run: |
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 three@0.128.0
 
       - name: Prepare web assets
         run: |
           mkdir www
-          cp index.html sprites.js sprites2.js www/
+          cp index.html www/
+          cp node_modules/three/build/three.min.js www/three.min.js
 
       - name: Create Android project
         run: |
