@@ -19,7 +19,7 @@ function mkAnimal(kind,x,z,d){d=d||{};const m=buildModel(GEO[kind]),o={type:kind
  m.root.rotation.y=o.yaw;reg(o,m.root,d.id);W.animals.push(o);return o}
 
 /* ---------- structures, built block by block ---------- */
-const FOOT={campfire:1.6,bench:1.4,workbench:1.6,furnace:1.5,house:3.4,farm:2.8};
+const FOOT={campfire:1.6,bench:1.4,workbench:1.6,furnace:1.5,house:2.9,farm:2.8};
 const MAXW={campfire:2,bench:2,workbench:1,furnace:1,house:2,farm:2};
 const mW=mat('#9a6b3f',.9),mS=mat('#8d9096',.95),mR=mat('#7a4a2a',.9),mD=mat('#5a3a22',1),mC=mat('#5fbf4f',.8);
 const BP={
@@ -34,13 +34,16 @@ const BP={
   for(const x of[-1,1])for(const z of[-1,1])b.push({c:{wood:1},x:x*1.1,z:z*1.1,mk:g=>box(2.5,.14,2.5,mR,0,1.9,0,g)});return b},
  farm(){const b=[];for(const x of[-1,1])for(const z of[-1,1])b.push({c:{wood:1},x:x*1.6,z:z*1.6,mk:g=>box(.12,.8,.12,mW,0,.4,0,g)});
   for(const x of[-1,1])for(const z of[-1,1])b.push({c:{food:1},x:x*.8,z:z*.8,farmBed:true,mk:g=>box(1.4,.12,1.4,mD,0,.06,0,g)});return b}};
-function siteOk(x,z,rf){if(Math.abs(x)>N/2-6||Math.abs(z)>N/2-6)return false;const c=gy(x,z);if(c<SEA+.9||c>6)return false;
- for(let k=0;k<8;k++){const a=k/8*TAU,h=gy(x+Math.cos(a)*rf,z+Math.sin(a)*rf);if(h<SEA+.7||Math.abs(h-c)>.9)return false}
- for(const o of W.objs){if(o.type==='human'||o.kind==='animal')continue;if(Math.hypot(o.x-x,o.z-z)<(o.fr||o.r||.4)+rf+.5)return false}return true}
-function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<120;t++){const a=R()*TAU,rad=3+R()*(t<60?7:16),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
+const NATURAL=new Set(['tree','rock','bush','log','stone','food']);
+function siteOk(x,z,rf){if(Math.abs(x)>N/2-6||Math.abs(z)>N/2-6)return false;const c=gy(x,z);if(c<SEA+.9||c>7)return false;
+ for(let k=0;k<8;k++){const a=k/8*TAU,h=gy(x+Math.cos(a)*rf,z+Math.sin(a)*rf);if(h<SEA+.6||Math.abs(h-c)>1.3)return false}
+ for(const o of W.objs){if(o.type==='human'||o.kind==='animal'||NATURAL.has(o.type))continue;if(Math.hypot(o.x-x,o.z-z)<(o.fr||o.r||.4)+rf+.5)return false}return true}
+function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<200;t++){const a=R()*TAU,rad=3+R()*(t<80?8:24),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
 const Sx=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t),Sd=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t&&o.done);
 function mkStruct(type,x,z,yaw,d){const g=new THREE.Group();g.rotation.y=yaw;const o=reg({type,kind:'struct',done:false,x,z,r:.5,fr:FOOT[type],yaw,crops:[],owner:d&&d.owner,i:0},g,d&&d.id);return o}
-function startProject(h,type){const site=findSite(h,type);if(!site)return null;editTerrain(site.x,site.z,FOOT[type]+1.2,gy(site.x,site.z),'flat');
+function startProject(h,type){const site=findSite(h,type);if(!site)return null;
+ for(const o of W.objs.slice())if(NATURAL.has(o.type)&&Math.hypot(o.x-site.x,o.z-site.z)<FOOT[type]+.4){if(o.type==='tree')h.inv.wood=Math.min(CAP,h.inv.wood+2);else if(o.type==='rock')h.inv.stone=Math.min(CAP,h.inv.stone+2);unreg(o)}
+editTerrain(site.x,site.z,FOOT[type]+1.2,gy(site.x,site.z),'flat');
  if(!h.known[type])h.known[type]={like:.4,seen:W.time,inspected:true};const obj=mkStruct(type,site.x,site.z,site.yaw,{owner:h.id});if(!h.home.set)h.home={x:site.x,z:site.z,set:true};
  thought(h,'Planning a '+type+'...');return{type,obj,blocks:BP[type](),i:0}}
 const blockPos=(pr,b)=>{const c=Math.cos(pr.obj.yaw),s=Math.sin(pr.obj.yaw);return{x:pr.obj.x+b.x*c+b.z*s,z:pr.obj.z-b.x*s+b.z*c}};
@@ -291,8 +294,8 @@ function poseH(h,dt){const B=h.B,tg={},S=(n,x,y,z)=>{tg[n]=[x||0,y||0,z||0]},k=M
  h.mesh.position.set(h.x,gy(h.x,h.z)+h.lift,h.z);h.mesh.rotation.y=h.yaw}
 function stepHuman(h,dt){
  if(h.held){h.anim='held';h.spd=0;poseH(h,dt);return}
- const n=h.n;if(h.anim!=='sleep')n.energy=Math.max(0,n.energy-dt*.0028*(W.night>.5?1.5:1));
- n.hunger=Math.min(1,n.hunger+dt*.0035*(W.rain>.5?1.15:1));n.curiosity=Math.min(1,n.curiosity+dt*.0035);
+ const n=h.n;if(h.anim!=='sleep')n.energy=Math.max(0,n.energy-dt*.0016*(W.night>.5?1.5:1));
+ n.hunger=Math.min(1,n.hunger+dt*.0028*(W.rain>.5?1.15:1));n.curiosity=Math.min(1,n.curiosity+dt*.0035);
  h.sameT+=dt;n.boredom=Math.min(1,n.boredom+dt*(h.sameT>25?.006:.002));
  h.sT+=dt;if(h.sT>.4){h.sT=0;see(h)}h.tk-=dt;if(h.tk<=0){h.tk=1;think(h)}
  if(h.hurt>0){h.hurt-=dt;h.anim='hurt';h.spd=0}
