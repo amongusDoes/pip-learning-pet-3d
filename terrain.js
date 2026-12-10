@@ -24,7 +24,7 @@ function carveRiver(){let src=-1,sd=1e9;for(let i=0;i<V*V;i++){const x=vx(i),z=v
   if(best<0)break;if(bh>T.H[cur]+.8){const ox=vx(cur),oz=vz(cur),dd=Math.hypot(ox,oz)||1,nx=clamp(Math.round(cx+ox/dd),1,N-1),nz=clamp(Math.round(cz+oz/dd),1,N-1);best=nz*V+nx;if(seen.has(best))break}
   path.push(best);seen.add(best);cur=best}
  const L=path.length,h0=T.H[src];
- path.forEach((p,k)=>{const bed=lerp(Math.min(h0,1.0),SEA-.32,smooth(clamp(k/(L*.7),0,1))),px=vx(p),pz=vz(p);
+ path.forEach((p,k)=>{const bed=lerp(Math.min(h0,1.0),SEA-.2,smooth(clamp(k/(L*.7),0,1))),px=vx(p),pz=vz(p);
   for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){const nx=p%V+dx,nz=((p/V)|0)+dz;if(nx<0||nz<0||nx>N||nz>N)continue;const j=nz*V+nx,d=Math.hypot(dx,dz);if(d>1.7)continue;T.H[j]=Math.min(T.H[j],bed+d*.3)}})}
 function blur(){const H=T.H,c=new Float32Array(H);for(let iz=1;iz<N;iz++)for(let ix=1;ix<N;ix++){const i=iz*V+ix;H[i]=(c[i]*4+c[i-1]+c[i+1]+c[i-V]+c[i+V])/8}}
 function computeStash(a,b){for(let i=a;i<b;i++){const ix=i%V,iz=(i/V)|0,h=T.H0[i],s=T.seed;let t=0;
@@ -59,7 +59,7 @@ function expandLand(){const H=T.H,c=new Float32Array(H),landCount=()=>{let n=0;f
 function rebuildBlocked(){const b=T.blk;b.fill(0);for(const o of W.objs){if(!o.blockR)continue;const cx=Math.round(o.x+N/2),cz=Math.round(o.z+N/2),r=Math.ceil(o.blockR);
  for(let dz=-r;dz<=r;dz++)for(let dx=-r;dx<=r;dx++){if(Math.hypot(dx,dz)>o.blockR+.2)continue;const ix=cx+dx,iz=cz+dz;if(ix>0&&iz>0&&ix<N&&iz<N)b[iz*V+ix]=1}}T.dirty=false}
 /* ---------- A* over the vertex grid: water, cliffs and solid objects are avoided ---------- */
-const okCell=i=>T.H[i]>=SEA-.28&&!T.blk[i];
+const okCell=i=>T.H[i]>=SEA-.3&&!T.blk[i];
 function findPath(sx,sz,tx,tz){const ix0=clamp(Math.round(sx+N/2),2,N-2),iz0=clamp(Math.round(sz+N/2),2,N-2);let gx=clamp(Math.round(tx+N/2),2,N-2),gz=clamp(Math.round(tz+N/2),2,N-2);
  if(!okCell(gz*V+gx)){let best=-1,bd=1e9;for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++){const x=gx+dx,z=gz+dz;if(x<2||z<2||x>N-2||z>N-2)continue;const j=z*V+x;if(okCell(j)){const d=Math.hypot(dx,dz);if(d<bd){bd=d;best=j}}}if(best<0)return null;gx=best%V;gz=(best/V)|0}
  const S=iz0*V+ix0,G=gz*V+gx,g=new Float32Array(V*V).fill(1e9),from=new Int32Array(V*V).fill(-1),f=new Float32Array(V*V),closed=new Uint8Array(V*V),heap=[];
