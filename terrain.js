@@ -68,7 +68,7 @@ function findPath(sx,sz,tx,tz){const ix0=clamp(Math.round(sx+N/2),2,N-2),iz0=cla
  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let k=0;for(;;){let l=2*k+1,r=l+1,m=k;if(l<heap.length&&f[heap[l]]<f[heap[m]])m=l;if(r<heap.length&&f[heap[r]]<f[heap[m]])m=r;if(m===k)break;[heap[m],heap[k]]=[heap[k],heap[m]];k=m}}return top};
  g[S]=0;f[S]=hh(ix0,iz0);push(S);let it=0;
  while(heap.length&&it++<12000){const c=pop();if(closed[c])continue;closed[c]=1;if(c===G)break;const cx=c%V,cz=(c/V)|0;
-  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;const nx=cx+dx,nz=cz+dz;if(nx<2||nz<2||nx>N-2||nz>N-2)continue;const j=nz*V+nx;if(closed[j]||!okCell(j))continue;
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;const nx=cx+dx,nz=cz+dz;if(nx<2||nz<2||nx>N-2||nz>N-2)continue;const j=nz*V+nx;if(closed[j]||(!okCell(j)&&!(T.H[j]>=SEA-.3&&Math.hypot(nx-ix0,nz-iz0)<=2.3)))continue;
    const dist=dx&&dz?1.414:1,dh=Math.abs(T.H[j]-T.H[c]);if(dh>1.1*dist)continue;if(dx&&dz&&(!okCell(cz*V+nx)||!okCell(nz*V+cx)))continue;
    const cost=dist*(1+Math.max(0,dh/dist-.15)*3)*(T.H[j]<SEA-.05?3:1),ng=g[c]+cost;if(ng<g[j]){g[j]=ng;from[j]=c;f[j]=ng+hh(nx,nz);push(j)}}}
  if(from[G]<0&&G!==S)return null;const pts=[];let c=G;while(c!==S&&c>=0){pts.push({x:c%V-N/2,z:((c/V)|0)-N/2});c=from[c]}pts.reverse();
