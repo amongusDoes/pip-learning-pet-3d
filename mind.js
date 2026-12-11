@@ -39,7 +39,8 @@ function siteOk(x,z,rf,rx){if(Math.abs(x)>N/2-6||Math.abs(z)>N/2-6)return false;
  for(let k=0;k<8;k++){const a=k/8*TAU,h=gy(x+Math.cos(a)*rf,z+Math.sin(a)*rf);if(rx?h<SEA-.1:(h<SEA+.6||Math.abs(h-c)>1.3))return false}
  for(const o of W.objs){if(o.type==='human'||o.kind==='animal'||NATURAL.has(o.type))continue;if(Math.hypot(o.x-x,o.z-z)<(o.fr||o.r||.4)+rf+.5)return false}return true}
 function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<200;t++){const a=R()*TAU,rad=3+R()*(t<80?8:24),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}
- for(let t=0;t<200;t++){const a=R()*TAU,rad=2+R()*20,x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf*.7,true)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
+ for(let t=0;t<200;t++){const a=R()*TAU,rad=2+R()*20,x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf*.7,true)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}
+ for(let t=0;t<200;t++){const a=R()*TAU,rad=2+R()*10,x=h.x+Math.cos(a)*rad,z=h.z+Math.sin(a)*rad;if(siteOk(x,z,rf*.6,true))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
 const Sx=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t),Sd=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t&&o.done);
 function mkStruct(type,x,z,yaw,d){const g=new THREE.Group();g.rotation.y=yaw;const o=reg({type,kind:'struct',done:false,x,z,r:.5,fr:FOOT[type],yaw,crops:[],owner:d&&d.owner,i:0},g,d&&d.id);return o}
 function startProject(h,type){const site=findSite(h,type);if(!site)return null;
