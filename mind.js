@@ -35,10 +35,11 @@ const BP={
  farm(){const b=[];for(const x of[-1,1])for(const z of[-1,1])b.push({c:{wood:1},x:x*1.6,z:z*1.6,mk:g=>box(.12,.8,.12,mW,0,.4,0,g)});
   for(const x of[-1,1])for(const z of[-1,1])b.push({c:{food:1},x:x*.8,z:z*.8,farmBed:true,mk:g=>box(1.4,.12,1.4,mD,0,.06,0,g)});return b}};
 const NATURAL=new Set(['tree','rock','bush','log','stone','food']);
-function siteOk(x,z,rf){if(Math.abs(x)>N/2-6||Math.abs(z)>N/2-6)return false;const c=gy(x,z);if(c<SEA+.9||c>7)return false;
- for(let k=0;k<8;k++){const a=k/8*TAU,h=gy(x+Math.cos(a)*rf,z+Math.sin(a)*rf);if(h<SEA+.6||Math.abs(h-c)>1.3)return false}
+function siteOk(x,z,rf,rx){if(Math.abs(x)>N/2-6||Math.abs(z)>N/2-6)return false;const c=gy(x,z);if(c<SEA+(rx?.5:.9)||c>(rx?9:7))return false;
+ for(let k=0;k<8;k++){const a=k/8*TAU,h=gy(x+Math.cos(a)*rf,z+Math.sin(a)*rf);if(rx?h<SEA-.1:(h<SEA+.6||Math.abs(h-c)>1.3))return false}
  for(const o of W.objs){if(o.type==='human'||o.kind==='animal'||NATURAL.has(o.type))continue;if(Math.hypot(o.x-x,o.z-z)<(o.fr||o.r||.4)+rf+.5)return false}return true}
-function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<200;t++){const a=R()*TAU,rad=3+R()*(t<80?8:24),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
+function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<200;t++){const a=R()*TAU,rad=3+R()*(t<80?8:24),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}
+ for(let t=0;t<200;t++){const a=R()*TAU,rad=2+R()*20,x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf*.7,true)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
 const Sx=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t),Sd=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t&&o.done);
 function mkStruct(type,x,z,yaw,d){const g=new THREE.Group();g.rotation.y=yaw;const o=reg({type,kind:'struct',done:false,x,z,r:.5,fr:FOOT[type],yaw,crops:[],owner:d&&d.owner,i:0},g,d&&d.id);return o}
 function startProject(h,type){const site=findSite(h,type);if(!site)return null;
