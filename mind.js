@@ -38,7 +38,7 @@ const NATURAL=new Set(['tree','rock','bush','log','stone','food']);
 function siteOk(x,z,rf){if(Math.abs(x)>N/2-6||Math.abs(z)>N/2-6)return false;const c=gy(x,z);if(c<SEA+.9||c>7)return false;
  for(let k=0;k<8;k++){const a=k/8*TAU,h=gy(x+Math.cos(a)*rf,z+Math.sin(a)*rf);if(h<SEA+.6||Math.abs(h-c)>1.3)return false}
  for(const o of W.objs){if(o.type==='human'||o.kind==='animal'||NATURAL.has(o.type))continue;if(Math.hypot(o.x-x,o.z-z)<(o.fr||o.r||.4)+rf+.5)return false}return true}
-function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<200;t++){const a=R()*TAU,rad=3+R()*(t<80?8:24),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
+function findSite(h,type){const rf=FOOT[type],hm=h.home;for(let t=0;t<200;t++){const a=R()*TAU,rad=3+R()*(t<80?8:24),x=hm.x+Math.cos(a)*rad,z=hm.z+Math.sin(a)*rad;if(siteOk(x,z,rf)&&findPath(h.x,h.z,x,z))return{x,z,yaw:type==='bench'?R()*TAU:0}}return null}
 const Sx=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t),Sd=t=>W.objs.some(o=>o.kind==='struct'&&o.type===t&&o.done);
 function mkStruct(type,x,z,yaw,d){const g=new THREE.Group();g.rotation.y=yaw;const o=reg({type,kind:'struct',done:false,x,z,r:.5,fr:FOOT[type],yaw,crops:[],owner:d&&d.owner,i:0},g,d&&d.id);return o}
 function startProject(h,type){const site=findSite(h,type);if(!site)return null;
@@ -185,7 +185,8 @@ function planWork(h){
   case'gather':return gather(h,w.res);
   case'dig':return planDig(h,w.res);
   default:{const t=chooseExtra(h);if(t){h.proj=startProject(h,t);if(h.proj)return planBuild(h)}return h.tl.pick>=1?planDig(h,'any'):explore(h,true)}}}
-function planBuild(h){const pr=h.proj;if(!pr)return act(h,'idle',1,1);if(pr.i>=pr.blocks.length){finishProject(h,pr);return act(h,'idle',1,1)}
+function planBuild(h){const pr=h.proj;if(!pr)return act(h,'idle',1,1);
+ if(h.bad[pr.obj.id]>W.time){thought(h,'I cannot reach that building site. Choosing another.');unreg(pr.obj);h.proj=null;return explore(h,true)}if(pr.i>=pr.blocks.length){finishProject(h,pr);return act(h,'idle',1,1)}
  const b=pr.blocks[pr.i],res=Object.keys(b.c)[0],amt=b.c[res];
  if(h.gatherTo&&h.inv[h.gatherRes]<h.gatherTo&&h.inv[h.gatherRes]<CAP)return gather(h,h.gatherRes);h.gatherTo=0;
  if(h.inv[res]<amt){h.gatherRes=res;let need=0;for(let k=pr.i;k<pr.blocks.length&&k<pr.i+6;k++)if(pr.blocks[k].c[res])need+=pr.blocks[k].c[res];h.gatherTo=Math.min(CAP,h.inv[res]+Math.max(amt,Math.min(need,3)));return gather(h,res)}
