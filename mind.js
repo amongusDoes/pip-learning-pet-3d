@@ -7,8 +7,8 @@ function reg(o,m,id){o.id=id||_id++;if(o.id>=_id)_id=o.id+1;o.mesh=m;o.y=o.y||0;
 function unreg(o){o.gone=true;scene.remove(o.mesh);W.objs=W.objs.filter(q=>q!==o);delete W.byId[o.id];W.humans=W.humans.filter(q=>q!==o);W.animals=W.animals.filter(q=>q!==o);if(o.label&&o.label.remove)o.label.remove();
  if(o.type==='human')for(const h of W.humans)if(h.proj&&h.proj.obj===o)h.proj=null;if(typeof sel!=='undefined'&&sel===o)select(null);T.dirty=true}
 const place=(m,s,yaw)=>{m.root.scale.setScalar(s);m.root.rotation.y=yaw;return m.root};
-function mkTree(x,z,d){d=d||{};const sp=d.sp||(gy(x,z)>4.6?'pine':'oak'),s=d.s||(.85+R()*.4),m=buildModel(GEO[sp]);return reg({type:'tree',sp,x,z,r:.4*s,blockR:.7,hp:d.hp||8,solid:true,s},place(m,s,R()*TAU),d.id)}
-function mkRock(x,z,d){d=d||{};const s=d.s||(.8+R()*.9),m=buildModel(GEO.rock);return reg({type:'rock',x,z,r:.55*s,blockR:.8*s,hp:d.hp||6,solid:true,s},place(m,s,R()*TAU),d.id)}
+function mkTree(x,z,d){d=d||{};const sp=d.sp||(gy(x,z)>4.6?'pine':'oak'),s=d.s||(.85+R()*.4),m=buildModel(GEO[sp]);return reg({type:'tree',sp,x,z,r:.4*s,blockR:.5,hp:d.hp||8,solid:true,s},place(m,s,R()*TAU),d.id)}
+function mkRock(x,z,d){d=d||{};const s=d.s||(.8+R()*.9),m=buildModel(GEO.rock);return reg({type:'rock',x,z,r:.55*s,blockR:.55*s+.15,hp:d.hp||6,solid:true,s},place(m,s,R()*TAU),d.id)}
 function mkLog(x,z,d){const m=buildModel(GEO.log);return reg({type:'log',x,z,r:.4},place(m,1,R()*TAU),d&&d.id)}
 function mkStone(x,z,d){const m=buildModel(GEO.stone);return reg({type:'stone',x,z,r:.25},place(m,1,R()*TAU),d&&d.id)}
 function mkBush(x,z,d){const m=buildModel(GEO.bush);return reg({type:'bush',x,z,r:.5,food:d&&d.food!=null?d.food:3,regrow:d&&d.regrow||0},place(m,1,R()*TAU),d&&d.id)}
