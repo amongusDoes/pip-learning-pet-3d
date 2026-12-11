@@ -69,7 +69,8 @@ function saveWorld(quiet){try{localStorage.setItem(KEY,serialize());if(!quiet)to
 function startSpot(){for(let r=0;r<12;r+=1)for(let k=0;k<12;k++){const a=k/12*TAU,x=Math.cos(a)*r,z=Math.sin(a)*r;if(landAt(x,z)&&gy(x,z)>.9&&slopeAt(x,z)<.5)return[x,z]}return[0,0]}
 function ensureResources(){const want={tree:20,rock:9,bush:6,log:3,stone:4},mk={tree:mkTree,rock:mkRock,bush:mkBush,log:mkLog,stone:mkStone};
  for(const t in want){let have=W.objs.filter(o=>o.type===t).length,tries=0;while(have<want[t]&&tries++<800){const a=R()*TAU,r=4+R()*18,x=Math.cos(a)*r,z=Math.sin(a)*r;if(!landAt(x,z)||gy(x,z)<.9||slopeAt(x,z)>.6)continue;if(W.objs.some(o=>Math.hypot(o.x-x,o.z-z)<1.5))continue;mk[t](x,z);have++}}}
-function genNew(){clearWorld();T.rev.clear();T.popN=0;T.R0=16;const seed=1+Math.floor(R()*99999);genTerrain(seed);if(T.mesh)refreshTerrain(0,N,0,N);else buildTerrain();
+function reachCount(sx,sz){const q=[Math.round(sz+N/2)*V+Math.round(sx+N/2)],seen=new Uint8Array(V*V);seen[q[0]]=1;let n=0;while(q.length){const c=q.pop();n++;const cx=c%V,cz=(c/V)|0;for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;const nx=cx+dx,nz=cz+dz;if(nx<2||nz<2||nx>N-2||nz>N-2)continue;const j=nz*V+nx;if(seen[j]||T.H[j]<SEA+.3)continue;if(Math.abs(T.H[j]-T.H[c])>1.1*(dx&&dz?1.414:1))continue;seen[j]=1;q.push(j)}}return n}
+function genNew(){clearWorld();T.rev.clear();T.popN=0;T.R0=16;let seed=0,tries=0;do{seed=1+Math.floor(R()*99999);genTerrain(seed);const[sx,sz]=startSpot();if(reachCount(sx,sz)>=260)break}while(++tries<8);if(T.mesh)refreshTerrain(0,N,0,N);else buildTerrain();
  W.tod=.32;W.day=1;W.time=0;W.rainT=0;W.rain=0;W.rainWait=160;populate();ensureResources();genDecor();layoutDecor();rebuildBlocked();
  for(const[k,x,z]of[['chicken',-5,3],['chicken',-4,4.5],['chicken',6,2],['cow',7,5],['cow',5,-2],['dog',-3,-4]]){let px=x,pz=z;if(!landAt(px,pz)){[px,pz]=startSpot();px+=2}mkAnimal(k,px,pz)}
  const[sx,sz]=startSpot();addHuman('builder',sx,sz)}
