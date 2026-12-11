@@ -50,7 +50,7 @@ const blockPos=(pr,b)=>{const c=Math.cos(pr.obj.yaw),s=Math.sin(pr.obj.yaw);retu
 function putBlock(o,b,anim){const g=new THREE.Group();g.position.set(b.x,0,b.z);b.mk(g);o.mesh.add(g);if(anim){g.scale.setScalar(.3);W.pops.push({g,t:0})}
  if(b.farmBed){const cs=[];for(let i=0;i<4;i++)cs.push(box(.3,.3,.3,mC,b.x+(i%2-.5)*.6,.25,b.z+((i>>1)-.5)*.6,o.mesh));cs.forEach(c=>c.scale.setScalar(.1));o.crops.push({ms:cs,grow:0})}}
 function placeBlock(h,pr){const b=pr.blocks[pr.i];if(!b||pr.obj.gone)return;for(const k in b.c)if(h.inv[k]<b.c[k])return;for(const k in b.c)h.inv[k]-=b.c[k];
- putBlock(pr.obj,b,true);pr.i++;pr.obj.i=pr.i;h.self.cnt.build++;h.n.energy=Math.max(0,h.n.energy-.003);h.n.boredom=Math.max(0,h.n.boredom-.02);if(pr.i>=pr.blocks.length)finishProject(h,pr)}
+ putBlock(pr.obj,b,true);pr.i++;pr.obj.i=pr.i;h.self.cnt.build++;h.stats.blocks++;h.n.energy=Math.max(0,h.n.energy-.003);h.n.boredom=Math.max(0,h.n.boredom-.02);if(pr.i>=pr.blocks.length)finishProject(h,pr)}
 const mFire=[0xffb347,0xff8a2a,0xffd36b].map(c=>new THREE.MeshBasicMaterial({color:c}));
 function finishStruct(o){o.done=true;const t=o.type;
  if(t==='campfire'){o.solid=true;o.r=.5;o.blockR=.9;o.flames=[0,1,2].map(i=>box(.22,.35,.22,mFire[i],(i-1)*.12,.5+i*.05,0,o.mesh))}
@@ -142,7 +142,7 @@ function explore(h,keep){let best=null,bd=1e9;const cs=6,M=N/cs;
  if(!best){h.mem.visited={};h.n.curiosity=.1;return act(h,'idle',1,1)}
  if(keep!==true)thought(h,'Let me see what is over there...');
  setTask(h,{k:'move',x:best[0],z:best[1],stop:1,done:()=>{h.mem.visited[best[2]+','+best[3]]=1;act(h,'look',1.2,3,{done:()=>{h.n.curiosity=Math.max(0,h.n.curiosity-.1)}})}})}
-function planInspect(h){h.unknownQ=h.unknownQ.filter(o=>!o.gone&&h.known[o.type]&&!h.known[o.type].inspected);const o=h.unknownQ[0];if(!o)return act(h,'idle',1,1);
+function planInspect(h){h.unknownQ=h.unknownQ.filter(o=>!o.gone&&h.known[o.type]&&!h.known[o.type].inspected);const o=h.unknownQ.find(q=>!(h.bad[q.id]>W.time));if(!o)return act(h,'idle',1,1);
  thought(h,'What is that '+NAMES[o.type]+'?');moveToObj(h,o,o.kind==='animal'?1.7:(o.r||.4)+.9,()=>act(h,'inspect',1.1,o.kind==='animal'||o.type==='human'?2:1,{face:o,done:()=>learn(h,o)}),o.kind==='animal')}
 function planEat(h){
  if(h.inv.food>0&&h.n.hunger>.2){thought(h,'Time to eat.');return act(h,'eat',1.1,2,{done:()=>{h.inv.food--;h.n.hunger=Math.max(0,h.n.hunger-.5);h.self.cnt.eat++;remember(h,'a good meal',.3,'eating');floatText(h.x,2,h.z,'yum')}})}
@@ -256,7 +256,7 @@ function think(h){const n=h.n,em=h.em,now=W.time;see(h);
  c.eat=n.hunger<.5?n.hunger*.6:.3+(n.hunger-.5)*2.4;
  c.fish=(n.hunger>.35&&h.inv.food<1)?n.hunger*.55*(1+pf('fishing')):0;
  c.sleep=Math.pow(1-n.energy,1.6)*1.5+(W.night>.5&&n.energy<.8?.35:0);
- c.inspect=h.unknownQ.length?(1.4+n.curiosity*.3)*(h.ht.cur>1?1.1:1):0;
+ c.inspect=h.unknownQ.some(o=>!(h.bad[o.id]>now))?(1.4+n.curiosity*.3)*(h.ht.cur>1?1.1:1):0;
  c.explore=n.curiosity*.85*h.ht.cur*(.7+h.tr.cur*.6);
  c.work=(.5+n.boredom*.35)*h.ht.work*(.7+h.tr.dil*.6)*(W.night>.5?.55:1)+(h.proj?.12:0);
  c.shelter=(W.rain>.5&&homeHouse(h))?.9:0;
