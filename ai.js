@@ -1,0 +1,53 @@
+/* ===== AI minds: optional language-model endpoints give people their real thoughts and speech ===== */
+const AIK='pip-ai-v1';
+const AI={eps:[],on:false,core:'',q:[],busy:false,last:0,gap:2500,err:'',used:'',speech:[],n:0,timer:0};
+try{const s=JSON.parse(localStorage.getItem(AIK)||'null');if(s){AI.eps=s.eps||[];AI.on=!!s.on&&AI.eps.length>0;AI.core=s.core||''}}catch(e){}
+const aiSave=()=>{try{localStorage.setItem(AIK,JSON.stringify({eps:AI.eps,on:AI.on,core:AI.core}))}catch(e){}};
+function pickText(raw){try{const j=JSON.parse(raw),f=v=>{if(typeof v==='string')return v;if(v&&typeof v==='object'){for(const k of['result','response','message','answer','text','reply','content','output','data'])if(k in v){const r=f(v[k]);if(r)return r}for(const k in v){const r=f(v[k]);if(r)return r}}return''};return f(j)||raw}catch(x){return raw}}
+async function llm(sys,user){let lastErr='no endpoint';
+ for(const e of AI.eps){try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),25000),h={'Content-Type':'application/json'};if(e.key)h.Authorization='Bearer '+e.key;
+   const simple=/[?&]prompt=|\{prompt\}/.test(e.url),q=encodeURIComponent(sys+'\n\n'+user);let t;
+   if(simple){const r=await fetch(e.url.includes('{prompt}')?e.url.replace('{prompt}',q):e.url+q,{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw new Error(r.status);t=pickText(await r.text())}
+   else{const r=await fetch(e.url.replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:h,signal:ctl.signal,body:JSON.stringify({model:e.model||'gpt-4o-mini',temperature:.9,max_tokens:260,messages:[{role:'system',content:sys},{role:'user',content:user}]})});clearTimeout(tm);if(!r.ok)throw new Error(r.status);t=(await r.json()).choices[0].message.content}
+   AI.err='';AI.used=e.name||e.url;return t}catch(x){lastErr=(e.name||e.url)+' failed'}}
+ AI.err=lastErr;throw new Error(lastErr)}
+function parseJ(t){const s=String(t||''),i=s.indexOf('{'),j=s.lastIndexOf('}');if(i<0||j<i)return null;try{return JSON.parse(s.slice(i,j+1))}catch(e){return null}}
+/* one request at a time, politely spaced; urgent things (you talking to someone) go first */
+function aiJob(j){if(!AI.on)return;if(AI.q.length>=6){if(j.pr>=3)return;const i=AI.q.map(q=>q.pr).lastIndexOf(3);if(i>=0)AI.q.splice(i,1)}AI.q.push(j);AI.q.sort((a,b)=>a.pr-b.pr);aiPump()}
+async function aiPump(){if(AI.busy||!AI.q.length||!AI.on)return;const w=AI.gap-(Date.now()-AI.last);if(w>0){if(!AI.timer)AI.timer=setTimeout(()=>{AI.timer=0;aiPump()},w);return}
+ AI.busy=true;AI.last=Date.now();const j=AI.q.shift();try{const t=await llm(j.sys,j.user);AI.n++;j.done(t)}catch(e){}AI.busy=false;if(AI.q.length)aiPump()}
+/* what the person knows and feels right now, in plain words */
+function aiCtx(h){const dir=o=>{const r=wrapA(Math.atan2(o.x-h.x,o.z-h.z)-h.yaw);return Math.abs(r)<.6?'ahead':r>0?'to your left':'to your right'},cnt={};
+ for(const id in h.mem.objs){const o=W.byId[id];if(!o||o.gone||o===h)continue;const d=Math.hypot(o.x-h.x,o.z-h.z);if(d>14)continue;const k=(NAMES[o.type]||o.type).toLowerCase();if(!cnt[k]||d<cnt[k].d)cnt[k]={d,o}}
+ const near=Object.entries(cnt).sort((a,b)=>a[1].d-b[1].d).slice(0,6).map(([k,v])=>k+' '+Math.round(v.d)+'m '+dir(v.o)).join('; ');
+ const ppl=W.humans.filter(o=>o!==h&&Math.hypot(o.x-h.x,o.z-h.z)<12).map(o=>o.name+' the '+o.ht.label.toLowerCase()+' ('+String(o.status||'idle').toLowerCase()+')').join(', ');
+ const t=W.tod,when=W.night>.5?'night':t<.4?'morning':t<.62?'midday':'evening',n=h.n;
+ const feel=[n.hunger>.55&&'hungry',n.energy<.3&&'tired',n.social>.6&&'lonely',n.boredom>.6&&'bored',h.mood<-.25&&'down',h.mood>.35&&'in good spirits'].filter(Boolean).join(', ')||'fine';
+ const inv=Object.entries(h.inv).filter(e=>e[1]>0).map(e=>e[1]+' '+e[0]).join(', ')||'nothing',tools=['none','stone','iron'];
+ const rec=h.epi.slice(-4).map(e=>e.txt).join('; '),said=h.thoughts.slice(-3).map(x=>x.txt).join(' | ');
+ return 'It is '+when+' on day '+W.day+(W.rain>.5?' and it is raining':'')+'. You are '+String(h.status||'idle').toLowerCase()+'. You feel '+feel+'. You are carrying '+inv+'; your axe is '+tools[h.tl.axe]+' and your pickaxe is '+tools[h.tl.pick]+'. Around you: '+(near||'nothing special')+'. People nearby: '+(ppl||'nobody')+'. Recently: '+(rec||'not much')+'.'+(said?' What you last said or thought: '+said+'.':'')}
+const AINEXT='continue|eat|sleep|rest|explore|socialize|fish|build|dig';
+function aiSys(h){return 'You are '+h.name+', a '+h.ht.label.toLowerCase()+' living on a small island with a few other people and some animals. '+(AI.core?AI.core+' ':'')+'You are '+(h.tr.soc>.65?'sociable':h.tr.soc<.4?'quiet and reserved':'easygoing')+' and '+(h.tr.cur>.65?'curious':'practical')+'. Speak and think like a real person: plain, natural, specific to what is happening right now. Never mention being an AI, a game, stats or numbers. Reply with ONLY compact JSON: {"thought":"your private inner thought, one sentence","say":"words you say out loud, or an empty string","next":"'+AINEXT+'"}. Keep thought under 22 words and say under 20 words. Only speak aloud when someone is near or something notable happens; otherwise leave say empty.'}
+const NEXTMAP={eat:'eat',sleep:'sleep',rest:'rest',explore:'explore',socialize:'social',fish:'fish',build:'work',dig:'work'};
+function applyVoice(h,o,force){if(!o||h.gone)return;if(o.thought)voice(h,String(o.thought).slice(0,200),'thought');
+ const say=o.say?String(o.say).trim():'';if(say&&say!=='""')speak(h,say);
+ const g=NEXTMAP[o.next];if(g&&h.anim!=='sleep')h.aiBias={goal:g,until:W.time+25}}
+function aiAsk(h,pr,user,force){if(!AI.on||!h||h.gone)return;aiJob({pr,sys:aiSys(h),user,done:t=>{if(h.gone)return;const o=parseJ(t);if(o)applyVoice(h,o,force);else if(t&&force){const s=String(t).replace(/^["'\s]+|["'\s]+$/g,'').slice(0,160);if(s)speak(h,s)}}})}
+function aiIdle(h){aiAsk(h,3,'Nothing in particular just happened. '+aiCtx(h)+' Say what is on your mind.')}
+function aiEvent(h,text,pr){if(!AI.on||!h||h.gone||W.time<h.aiCool)return;h.aiCool=W.time+14;aiAsk(h,pr||2,'Just now: '+text+' '+aiCtx(h)+' React naturally.')}
+function aiChat(h,msg){voice(h,'You: '+msg,'user');aiAsk(h,0,'A visitor on the island says to you: "'+String(msg).replace(/"/g,"'")+'". '+aiCtx(h)+' Answer them directly and naturally; "say" must not be empty.',true)}
+function aiConvo(a,b){if(!AI.on)return;const sys='Write a short, natural conversation between two people on a small island. Reply with ONLY JSON: {"lines":[{"who":"Name","text":"..."}]} with 2 to 4 lines in total, alternating speakers, each line under 18 words. Real people talking plainly about what is going on. No narration, no stage directions.';
+ const info=p=>p.name+' (the '+p.ht.label.toLowerCase()+'; '+String(p.status||'idle').toLowerCase()+'; feeling '+(p.mood>.25?'good':p.mood<-.25?'low':'okay')+'; recently: '+(p.epi.slice(-2).map(e=>e.txt).join('; ')||'nothing much')+')';
+ aiJob({pr:1,sys,user:'The two of them meet: '+info(a)+' and '+info(b)+'. It is '+(W.night>.5?'night':'daytime')+(W.rain>.5?' and raining':'')+'. They '+((a.rel[b.id]||0)>.3?'know each other well':'are still getting to know each other')+'.',
+  done:t=>{const o=parseJ(t),ls=o&&Array.isArray(o.lines)?o.lines.slice(0,4):[];let at=W.time+.3;for(const l of ls){const who=String(l.who||'').toLowerCase()===b.name.toLowerCase()?b:a,txt=String(l.text||'').trim();if(!txt)continue;AI.speech.push({h:who,txt,at});at+=Math.min(6,2.4+txt.length*.06)}}})}
+function aiTick(){if(!AI.speech.length)return;for(let i=AI.speech.length-1;i>=0;i--){const s=AI.speech[i];if(W.time>=s.at){if(!s.h.gone)speak(s.h,s.txt);AI.speech.splice(i,1)}}}
+/* ---------- settings panel ---------- */
+(function(){const st=document.createElement('style');st.textContent='#aip{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;z-index:9}#aip.o{display:flex}#aip .sheet{background:#fff;color:#10283d;border-radius:22px 22px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);width:100%;max-height:88%;overflow:auto;touch-action:pan-y;box-sizing:border-box;font-size:13px}#aip input:not([type=checkbox]),#aip textarea{width:100%;box-sizing:border-box;margin:3px 0 8px;padding:9px;border:1px solid #c8d4e0;border-radius:12px;font:13px system-ui;-webkit-user-select:text;user-select:text}#aip button{height:40px;border-radius:20px;background:#10283d;color:#fff;box-shadow:none}#aip p{margin:6px 0}';(document.head||document.body).appendChild(st);
+ const pn=document.createElement('div');pn.id='aip';let rows='';for(let i=0;i<3;i++)rows+='<b>Endpoint '+(i+1)+'</b><input id="an'+i+'" placeholder="Name"><input id="au'+i+'" placeholder="Base URL (OpenAI style) or a link ending in prompt=" autocapitalize="off"><input id="ak'+i+'" type="password" placeholder="API key (empty for keyless)"><input id="am'+i+'" placeholder="Model, e.g. gpt-4o-mini" autocapitalize="off">';
+ pn.innerHTML='<div class="sheet"><b>AI minds</b><p>With an endpoint connected, everything people think, say, and talk about comes from the AI. Without one, they only show plain activity labels.</p><p><label><input type="checkbox" id="aon"> Let the AI run their minds</label></p><b>Extra personality note for everyone (optional)</b><textarea id="aco" rows="2" placeholder="e.g. Everyone here is friendly and a bit funny."></textarea><p>Endpoints are tried in order. Keys stay on this device only.</p>'+rows+'<p id="aps"></p><div style="display:flex;gap:8px"><button id="asv">Save</button><button id="ats">Test</button><button id="acl">Close</button></div></div>';
+ document.body.appendChild(pn);
+ const fill=()=>{$('aon').checked=AI.on;$('aco').value=AI.core;AI.eps.forEach((e,i)=>{$('an'+i).value=e.name||'';$('au'+i).value=e.url||'';$('ak'+i).value=e.key||'';$('am'+i).value=e.model||''});$('aps').textContent=AI.on?'AI is on. Last endpoint used: '+(AI.used||'none yet')+(AI.err?' | '+AI.err:''):'AI is off.'};
+ const read=()=>{const l=[];for(let i=0;i<3;i++){const u=$('au'+i).value.trim();if(u)l.push({name:$('an'+i).value.trim()||'Endpoint '+(i+1),url:u,key:$('ak'+i).value.trim(),model:$('am'+i).value.trim()})}AI.eps=l;AI.on=$('aon').checked&&l.length>0;AI.core=$('aco').value.slice(0,400);aiSave();AI.q=[]};
+ $('bAI').onclick=()=>{fill();pn.classList.add('o')};$('acl').onclick=()=>pn.classList.remove('o');
+ $('asv').onclick=()=>{read();$('aps').textContent=AI.on?'Saved. AI minds are on.':'Saved. AI is off (add an endpoint and tick the box).'};
+ $('ats').onclick=async()=>{read();$('aps').textContent='Testing...';try{const t=await llm('Reply with ONLY this JSON: {"ok":true}','ping');$('aps').textContent='Connected via '+AI.used+'. Reply: '+String(t).slice(0,60)}catch(e){$('aps').textContent='Could not connect: '+AI.err}}})();
