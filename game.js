@@ -52,7 +52,7 @@ function serialize(){const q=a=>{const o=new Int16Array(a.length);for(let i=0;i<
   if(o.type==='tree')Object.assign(d,{sp:o.sp,s:+o.s.toFixed(2),hp:o.hp});else if(o.type==='rock')Object.assign(d,{s:+o.s.toFixed(2),hp:o.hp});else if(o.type==='bush')Object.assign(d,{food:o.food,regrow:o.regrow});
   else if(o.kind==='animal')Object.assign(d,{yaw:+o.yaw.toFixed(2),prod:o.prod,ready:o.ready,grumpy:o.grumpy});
   else if(o.kind==='struct')Object.assign(d,{yaw:o.yaw,done:o.done,i:o.i,owner:o.owner,crops:o.crops.map(c=>+c.grow.toFixed(2))});objs.push(d)}
- const humans=W.humans.map(h=>({id:h.id,role:h.role,name:h.name,pal:h.pal,x:+h.x.toFixed(2),z:+h.z.toFixed(2),yaw:h.yaw,n:h.n,em:h.em,tr:h.tr,inv:h.inv,tl:h.tl,mem:h.mem,known:h.known,epi:h.epi,pref:h.pref,rel:h.rel,thoughts:h.thoughts,disc:h.disc,self:h.self,goal:h.goal,thought:h.thought,home:h.home,value:h.value,count:h.count,stats:h.stats,proj:h.proj?{type:h.proj.type,oid:h.proj.obj.id,i:h.proj.i}:null}));
+ const humans=W.humans.map(h=>({id:h.id,role:h.role,name:h.name,pal:h.pal,x:+h.x.toFixed(2),z:+h.z.toFixed(2),yaw:h.yaw,n:h.n,em:h.em,tr:h.tr,inv:h.inv,tl:h.tl,mem:h.mem,known:h.known,epi:h.epi,pref:h.pref,rel:h.rel,thoughts:h.thoughts,disc:h.disc,self:h.self,goal:h.goal,status:h.status,home:h.home,value:h.value,count:h.count,stats:h.stats,proj:h.proj?{type:h.proj.type,oid:h.proj.obj.id,i:h.proj.i}:null}));
  return JSON.stringify({v:2,seed:T.seed,R0:T.R0,H:b64(q(T.H)),H0:b64(q(T.H0)),rev:[...T.rev],tod:W.tod,day:W.day,time:W.time,rainT:W.rainT,rain:W.rain,rainWait:W.rainWait,nid:_id,objs,humans})}
 function clearWorld(){for(const o of W.objs.slice())unreg(o);for(const f of W.floats)f.e.remove&&f.e.remove();W.floats=[];W.pops=[];select(null)}
 function restoreStruct(d){const so=mkStruct(d.t,d.x,d.z,d.yaw,{id:d.id,owner:d.owner}),bl=BP[d.t]();for(let i=0;i<d.i;i++)putBlock(so,bl[i],false);so.i=d.i;if(d.done)finishStruct(so);so.crops.forEach((c,k)=>{if(d.crops&&d.crops[k]!=null)c.grow=d.crops[k]})}
@@ -126,12 +126,14 @@ let mindOpen=false;$('bMind').onclick=()=>{mindOpen=!mindOpen;$('mind').style.di
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function bars(h){const f=(l,v,c)=>'<div class="nb"><span>'+l+'</span><div class="bar"><i style="width:'+Math.round(clamp(v,0,1)*100)+'%;background:'+c+'"></i></div></div>',I=h.inv,tn=['none','stone','iron'];
  return '<b>'+esc(h.name)+'</b> <small>'+h.ht.label+' | day '+W.day+' | mood '+(h.mood>.25?'good':h.mood<-.25?'low':'okay')+'</small>'+f('Hunger',h.n.hunger,'#ef6b4a')+f('Energy',h.n.energy,'#4a8cff')+f('Curious',h.n.curiosity,'#a78bfa')+f('Social',1-h.n.social,'#4caf6a')
-  +'<div>Wood '+I.wood+' | Stone '+I.stone+' | Food '+I.food+'</div><div>Coal '+I.coal+' | Iron '+I.iron+' | Ingot '+I.ingot+' | Gold '+I.gold+' | Gems '+I.gem+'</div><div>Axe: '+tn[h.tl.axe]+' | Pick: '+tn[h.tl.pick]+'</div>'}
+  +'<div>Wood '+I.wood+' | Stone '+I.stone+' | Food '+I.food+'</div><div>Coal '+I.coal+' | Iron '+I.iron+' | Ingot '+I.ingot+' | Gold '+I.gold+' | Gems '+I.gem+'</div><div>Axe: '+tn[h.tl.axe]+' | Pick: '+tn[h.tl.pick]+'</div><div>Now: '+esc(h.status||'')+'</div>'}
 function mindHTML(h){if(!h)return'<p>No humans yet.</p>';const li=a=>a.length?a.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>-</p>',E=h.em;
  return '<b>'+esc(h.name)+'</b><p>'+esc(h.self.id)+'</p><h4>Right now</h4><p>Goal: '+h.goal+' | next: '+esc(h.workLabel||'-')+'</p><p>Joy '+Math.round(E.joy*100)+'% | Fear '+Math.round(E.fear*100)+'% | Sad '+Math.round(E.sad*100)+'% | Pride '+Math.round(E.pride*100)+'%</p>'
-  +'<h4>Inner voice</h4>'+li(h.thoughts.slice(-7).reverse().map(t=>'d'+t.d+' '+t.txt))+'<h4>Memories</h4>'+li(h.epi.slice(-5).reverse().map(e=>(e.val>0?'+ ':'- ')+e.txt))
+  +'<h4>Inner voice</h4>'+(AI.on?'':'<p>AI minds are off. Tap AI to connect an endpoint and they will think and talk.</p>')+li(h.thoughts.slice(-8).reverse().map(t=>t.k==='say'?'said: "'+t.txt+'"':t.txt))+'<h4>Memories</h4>'+li(h.epi.slice(-5).reverse().map(e=>(e.val>0?'+ ':'- ')+e.txt))
   +'<h4>Discoveries</h4>'+li(h.disc.slice(-5).reverse())+'<h4>Friends</h4>'+li(Object.keys(h.rel).map(id=>{const o=W.byId[id];return o?o.name+' ('+Math.round(h.rel[id]*100)+'%)':null}).filter(Boolean))}
 
+function sendChat(){const h=focusObj(),t=$('chatIn').value.trim();if(!h||!t)return;$('chatIn').value='';if(!AI.on){toast('Connect an AI first (AI button) so they can answer');return}aiChat(h,t)}
+$('chatSend').onclick=sendChat;$('chatIn').onkeydown=e=>{if(e.key==='Enter')sendChat()};
 /* ---------- render ---------- */
 const v3=new THREE.Vector3();
 function project(x,y,z){v3.set(x,y,z).project(camera);return[(v3.x*.5+.5)*innerWidth,(-v3.y*.5+.5)*innerHeight,v3.z<1]}
@@ -149,11 +151,11 @@ function render(dt){
  for(;ci<2;ci++)campLights[ci].intensity=0;
  rainM.opacity=W.rain*.55;if(W.rain>.02){for(let i=0;i<RN;i++){const d=rd[i];d.y-=dt*22;if(d.y<0){d.y=22+R()*4;d.x=(R()-.5)*50;d.z=(R()-.5)*50}const x=cam.tx+d.x,z=cam.tz+d.z;rp[i*6]=x;rp[i*6+1]=d.y;rp[i*6+2]=z;rp[i*6+3]=x-.05;rp[i*6+4]=d.y+.7;rp[i*6+5]=z}rattr.needsUpdate=true}
  for(const h of W.humans){const[x,y,vis]=project(h.x,gy(h.x,h.z)+2.1,h.z),l=h.label;l.style.display=vis?'block':'none';l.style.left=x+'px';l.style.top=y+'px';
-  const html='<b>'+esc(h.name)+':</b> '+esc(h.thought)+'<small>Wood '+h.inv.wood+' | Stone '+h.inv.stone+' | Food '+h.inv.food+'</small>';if(l._h!==html){l.innerHTML=html;l._h=html}}
+  const sp=h.sayT>0,html=sp?'<b>'+esc(h.name)+':</b> '+esc(h.say):'<b>'+esc(h.name)+'</b> '+esc(h.status||'')+'<small>Wood '+h.inv.wood+' | Stone '+h.inv.stone+' | Food '+h.inv.food+'</small>';if(l._h!==html){l.className='tb'+(sp?' sp':'');l.innerHTML=html;l._h=html}}
  for(const f of W.floats){f.t+=dt;const[x,y,vis]=project(f.x,gy(f.x,f.z)+f.y+f.t*.6,f.z);f.e.style.left=x+'px';f.e.style.top=y+'px';f.e.style.opacity=vis?String(Math.max(0,1-f.t/1.4)):'0'}
  W.floats=W.floats.filter(f=>{if(f.t>1.4){f.e.remove&&f.e.remove();return false}return true});
  if(T.decorDirty&&W.time-(DEC.t||0)>1){DEC.t=W.time;layoutDecor()}
- hudT+=dt;if(hudT>.3){hudT=0;const h=focusObj();$('hud').innerHTML=h?bars(h):'<b>No humans</b> - tap Add Human';if(mindOpen)$('mind').innerHTML=mindHTML(h)}
+ hudT+=dt;if(hudT>.3){hudT=0;const h=focusObj();$('hud').innerHTML=h?bars(h):'<b>No humans</b> - tap Add Human';if(mindOpen)$('mindBody').innerHTML=mindHTML(h)}
  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity='0'}
  renderer.render(scene,camera)}
 let last=performance.now(),saveT=0;
