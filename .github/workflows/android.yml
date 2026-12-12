@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'models.js', 'terrain.js', 'mind.js', 'game.js', '.github/workflows/android.yml']
+    paths: ['index.html', 'models.js', 'terrain.js', 'mind.js', 'ai.js', 'game.js', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir www
-          cp index.html models.js terrain.js mind.js game.js www/
+          cp index.html models.js terrain.js mind.js ai.js game.js www/
           cp node_modules/three/build/three.min.js www/three.min.js
 
       - name: Create Android project
