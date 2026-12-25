@@ -1,35 +1,125 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Pip's Living World</title>
-<style>
-html,body{margin:0;height:100%;overflow:hidden;background:#9fd0ff;font-family:system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
-canvas{display:block}
-#hud{position:fixed;left:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 0;color:#10283d;font-size:11px;pointer-events:none;text-shadow:0 1px 0 #fff9;max-width:55%}
-#hud b{font-size:13px}
-.nb{display:flex;align-items:center;gap:5px;margin:1px 0}.nb span{width:44px}
-.bar{height:6px;width:90px;border-radius:3px;background:#ffffffa8;overflow:hidden}.bar i{display:block;height:100%;width:50%;border-radius:3px}
-#sel{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);background:#fffffff2;border-radius:12px;padding:8px 10px;font-size:12px;color:#10283d;display:none;box-shadow:0 2px 10px #0003}
-#sel button{margin-top:6px;width:100%}
-#mind{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 70px);width:236px;max-height:55%;overflow:auto;background:#fffffff4;border-radius:12px;padding:8px 10px;font-size:11px;color:#10283d;display:none;box-shadow:0 2px 10px #0003;touch-action:pan-y}
-#mind h4{margin:6px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;opacity:.7}
-#mind p{margin:2px 0}
-#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;overflow-x:auto;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 10px);touch-action:pan-x}
-button{flex:none;border:0;border-radius:18px;height:36px;padding:0 13px;background:#ffffffe8;color:#10283d;font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px #0003}
-button.on{background:#10283d;color:#fff}button:active{transform:scale(.95)}
-#ov{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.tb{position:absolute;transform:translate(-50%,-100%);background:#fffffff0;color:#10283d;border:1.5px solid #10283d;border-radius:10px;padding:3px 7px;font-size:11px;white-space:nowrap;box-shadow:0 1px 4px #0003;max-width:200px;overflow:hidden;text-overflow:ellipsis}
-.tb small{display:block;opacity:.75;font-size:10px}
-.fl{position:absolute;transform:translate(-50%,-100%);font:700 12px system-ui;color:#fff;text-shadow:0 1px 3px #000a}
-#toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:#10283dd9;color:#fff;border-radius:14px;padding:5px 12px;font-size:12px;opacity:0;transition:opacity .4s;pointer-events:none}
-#chatRow{display:flex;gap:6px;margin-top:8px}#chatRow input{flex:1;min-width:0;border:1px solid #c8d4e0;border-radius:12px;padding:7px;font:12px system-ui;-webkit-user-select:text;user-select:text}#chatRow button{height:30px;padding:0 12px}.tb.sp{white-space:normal;width:max-content;max-width:210px;font-size:12px;border-width:2px}
-</style></head><body>
-<div id="hud"></div><div id="sel"></div><div id="mind"><div id="mindBody"></div><div id="chatRow"><input id="chatIn" placeholder="Say something to them..." autocomplete="off"><button id="chatSend">Send</button></div></div><div id="ov"></div><div id="toast"></div>
-<div id="bar">
-<button id="bH">Add Human</button><button id="bHT">Builder</button><button id="bDog">Dog</button><button id="bCow">Cow</button><button id="bChi">Chicken</button><button id="bTree">Add Tree</button><button id="bRock">Add Rock</button><button id="bFood">Add Food</button>
-<button id="bRaise">Raise</button><button id="bLower">Lower</button><button id="bWater">Water</button><button id="bDig">Dig</button><button id="bExp">Expand Land</button>
-<button id="bRain">Rain</button><button id="bNight">Night</button><button id="bFol" class="on">Follow</button><button id="bAI">AI</button><button id="bMind">Mind</button><button id="bSp">Speed 1x</button><button id="bNew">New World</button>
-</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>window.THREE||document.write('<script src="three.min.js"><\/script>')</script>
-<script src="models.js"></script><script src="terrain.js"></script><script src="mind.js"></script><script src="ai.js"></script><script src="game.js"></script>
-</body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>Terra Pixel — Isometric Earth Sandbox</title>
+  <meta name="description" content="Control a living 2:1 isometric pixel-art Earth valley. Guide humans, wildlife, terrain, weather, and civilization across 5 eras." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <!-- Full-viewport crisp pixel-art canvas -->
+    <div class="viewport" id="viewport" role="application" aria-label="Terra Pixel interactive isometric Earth sandbox">
+      <canvas id="gameCanvas" width="640" height="360"></canvas>
+    </div>
+
+    <!-- Compact Top HUD -->
+    <header class="hud-top" aria-label="World status">
+      <div class="hud-group hud-brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>TERRA PIXEL</h1>
+      </div>
+
+      <div class="hud-group hud-era" title="Civilization progression">
+        <div class="era-row">
+          <span class="era-label" id="eraName">Era 1 · Dawn</span>
+          <span class="era-pct" id="eraPct">0%</span>
+        </div>
+        <div class="era-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="eraBar">
+          <div class="era-fill" id="eraFill"></div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-stats" aria-label="Population and resources">
+        <span class="stat" title="Year and Season"><span class="stat-ico" aria-hidden="true">☀</span><span id="statTime">Y1 Spr</span></span>
+        <span class="stat" title="Humans"><span class="stat-ico" aria-hidden="true">🧑</span><span id="statHumans">5</span></span>
+        <span class="stat" title="Animals"><span class="stat-ico" aria-hidden="true">🦌</span><span id="statAnimals">18</span></span>
+        <span class="stat" title="Wood"><span class="stat-ico" aria-hidden="true">🪵</span><span id="statWood">0</span></span>
+        <span class="stat" title="Food"><span class="stat-ico" aria-hidden="true">🌾</span><span id="statFood">20</span></span>
+        <span class="stat" title="Stone & Ore"><span class="stat-ico" aria-hidden="true">🪨</span><span id="statStone">0</span></span>
+      </div>
+
+      <div class="hud-group hud-controls">
+        <div class="seg" role="group" aria-label="Simulation speed">
+          <button type="button" class="btn-mini" data-speed="0" aria-label="Pause" title="Pause (Space)">⏸</button>
+          <button type="button" class="btn-mini active" data-speed="1" aria-label="Normal speed" title="1x speed (1)">1×</button>
+          <button type="button" class="btn-mini" data-speed="2" aria-label="Double speed" title="2x speed (2)">2×</button>
+          <button type="button" class="btn-mini" data-speed="4" aria-label="Quad speed" title="4x speed (4)">4×</button>
+        </div>
+        <button type="button" class="btn-mini" id="btnDayCycle" aria-label="Toggle day and night cycle" title="Toggle Day/Night">◐</button>
+        <button type="button" class="btn-mini" id="btnSound" aria-label="Toggle sound" title="Toggle Sound">🔇</button>
+        <button type="button" class="btn-mini" id="btnCenter" aria-label="Reset camera" title="Reset camera (R)">⌖</button>
+        <button type="button" class="btn-mini btn-danger" id="btnReset" aria-label="Reset world" title="New world">↺</button>
+      </div>
+    </header>
+
+    <!-- Live Inspector Card (hidden until something is clicked in Inspect mode) -->
+    <aside class="inspector" id="inspector" hidden aria-live="polite">
+      <div class="inspector-head">
+        <div>
+          <strong id="inspTitle">Villager</strong>
+          <span class="insp-sub" id="inspSub">Builder · Era 1</span>
+        </div>
+        <button type="button" class="btn-close" id="inspClose" aria-label="Close inspector">×</button>
+      </div>
+      <div class="insp-body" id="inspBody"></div>
+    </aside>
+
+    <!-- Subtle Event Toast -->
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+    <!-- Bottom God-Powers Dock -->
+    <footer class="hud-bottom">
+      <div class="subbar" id="subbar" role="group" aria-label="Tool variants" hidden></div>
+      <nav class="dock" aria-label="World god tools">
+        <button type="button" class="tool-btn active" data-cat="inspect" aria-label="Inspect">
+          <span class="tool-ico" aria-hidden="true">🔍</span>
+          <span class="tool-lbl">Inspect</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="human" aria-label="Spawn Human">
+          <span class="tool-ico" aria-hidden="true">🧑</span>
+          <span class="tool-lbl">Human</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="animal" aria-label="Spawn Animal">
+          <span class="tool-ico" aria-hidden="true">🦌</span>
+          <span class="tool-lbl">Animal</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="flora" aria-label="Plant Trees and Flora">
+          <span class="tool-ico" aria-hidden="true">🌲</span>
+          <span class="tool-lbl">Flora</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="terrain" aria-label="Sculpt Terrain">
+          <span class="tool-ico" aria-hidden="true">⛰</span>
+          <span class="tool-lbl">Terrain</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="build" aria-label="Construct Buildings">
+          <span class="tool-ico" aria-hidden="true">🏠</span>
+          <span class="tool-lbl">Build</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="weather" aria-label="Weather and Blessings">
+          <span class="tool-ico" aria-hidden="true">🌦</span>
+          <span class="tool-lbl">Weather</span>
+        </button>
+        <button type="button" class="tool-btn" data-cat="disaster" aria-label="World Powers and Meteor">
+          <span class="tool-ico" aria-hidden="true">☄</span>
+          <span class="tool-lbl">Power</span>
+        </button>
+      </nav>
+    </footer>
+
+    <!-- Brief loading overlay until V6.2 master & atlas finish decoding -->
+    <div class="loader" id="loader" role="status">
+      <div class="loader-card">
+        <div class="loader-title">TERRA PIXEL</div>
+        <div class="loader-sub">Loading Earth Valley diorama…</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Heavy intermediate Domino tiles & scratch artifacts
+pixel_scenes/*/raw/
+pixel_scenes/*/work_domino/
+pixel_scenes/*/audit_report/
+pixel_scenes/*/master_swatch_*.png
+pixel_scenes/*/filled_preview_*.png
+pixel_scenes/*/Master_DP.png
+.DS_Store
+__pycache__/
+*.pyc

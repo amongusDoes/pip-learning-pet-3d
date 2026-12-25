@@ -1,25 +1,46 @@
-# Pip, a 3D pet that learns
+# Terra Pixel
 
-A small 3D pet with its own tiny brain. Nothing about its behavior is scripted: it starts out stumbling around randomly and learns what to do from experience.
+A living **2:1 isometric pixel-art Earth sandbox** where you shape terrain, guide humans and wildlife, command weather, and watch civilization progress through **5 Eras** — crafted with the [`nb3-pixel-scene-craft`](https://github.com/cayden970207/nb3-pixel-scene-craft) V6.2 studio pipeline.
 
 ## Play
-Open `index.html` in a browser (or the GitHub Pages link, if enabled). Works on phones.
+Open `index.html` over any static server (or enable GitHub Pages at `https://amongusdoes.github.io/terra-pixel/`). Works on desktop and mobile.
 
-- **Tap the ground** to drop food
-- **Drag** to rotate the camera
-- 👍 / 👎 praise or scold Pip (a reward signal for the brain)
-- ⏩ speeds up time so it learns faster
-- 🧠↺ wipes the brain and starts over
+## What's Inside
+- **Earth Valley Diorama (`640×360` logical pixel grid, `2:1` isometric `30°` camera)**:
+  - Snow-capped alpine mountain ridge & cascading waterfall feeding a winding turquoise river
+  - Natural stone ford crossing & cool-grey limestone village plateau (`R - B = 8.75`, `Δ = 1.38` for clean real-time lighting)
+  - Arid sandstone desert terrace with canyon mesa
+  - Coastal golden sandy beach opening into a deep ocean bay
+- **Route A `2.5D` Dynamic Sprites (`1:1` hand-pixeled with `#241d22` / `#19321f` 1px dark outlines)**:
+  - Trees & flora: Oak, Pine, Autumn Maple, Palm, Cactus, Berry Bush, Ore Rocks, Boulders (with subtle wind sway and canopy X-Ray transparency when actors walk behind them!)
+  - Humans: Gatherers, Builders, Farmers & Explorers with autonomous jobs, needs, wood/food/stone/ore collection, and auto-building
+  - Animals: Deer, Sheep, Rabbits, Wolves, soaring Birds & river Fish
+- **5 Progression Eras**:
+  1. **Era 1 · Dawn** — Campfire, tents & foraging
+  2. **Era 2 · Timber Village** — Timber huts, wheat farms & coastal sailboat
+  3. **Era 3 · Stone Valley** — Stone cottages & spinning windmill
+  4. **Era 4 · Trade Town** — Market stall & wooden harbor dock
+  5. **Era 5 · Solar Harbor** — Coastal lighthouse (with rotating night beam!) & clean solar homes
+- **God Controls**:
+  - **Inspect**: Click any human, animal, tree, or building to inspect stats
+  - **Spawn**: Humans, Deer, Sheep, Rabbits, Wolves, Birds, Trees, Berry Bushes & Ore
+  - **Sculpt Terrain**: Grass, Water, Stone Path, Sand, Snow (updates live walkability!)
+  - **Build**: Place Campfires, Tents, Huts, Farms, Cottages, Windmills, Markets, Solar Homes & Lighthouses
+  - **Weather & Powers**: Day/Night cycle, Rain, Snow, Thunderstorm, Harvest Blessing, Lightning & Meteor strikes
 
-Pip's brain is saved in your browser (localStorage), so it keeps what it learned.
+## Controls
+- **Click / Tap**: Use active tool
+- **Drag (Terrain tool)**: Paint terrain seamlessly
+- **Mouse Wheel / `+` `-`**: Zoom
+- **Shift+Drag / Right-Drag / `WASD` / Arrows**: Pan
+- **`Space`**: Pause / Resume · **`1` `2` `4`**: Speed · **`R`**: Reset camera · **`Esc`**: Inspect mode
 
-## How it works
-- **Senses (14 numbers):** direction and distance to food and to the nearest object, hunger, speed, wall ahead, direction to the arena center, airborne, touching something.
-- **Brain:** a 14-24-3 neural network (actor-critic) trained online with TD(0) policy gradient, written from scratch in JS.
-- **Actions:** only three motor outputs: move forward/back, turn, jump. Pushing objects and eating happen through physics and contact.
-- **Drives (reward):** eating when hungry, getting closer to food when hungry, curiosity for places it has not visited, a small cost for effort, a penalty for bumping walls, plus your praise/scold.
-- Leg swing, head look and tail wag are only animation driven by what the brain does.
+## Asset Pipeline
+All base environment maps and runtime metadata live in `assets/`:
+- `assets/earth_master.png` — V6.2 `640×360` master (5 NB3-forged `5.25×` Domino tiles `C0`–`T4` + seam-locked corner completion `T5`–`T8`)
+- `assets/earth_water_mask.png` & `assets/earth_underbed.png` — synced water mask & underbed built with `water_25d_utils.py`
+- `assets/earth_walk_nav.png` — SDF walkability field (`encode_walk_sdf`)
+- `assets/scene_meta.json` — Route A tree pit anchors, build plots & ford coordinates
+- `assets/sprites_atlas.png` & `assets/sprites_manifest.json` — packed 32-sprite `1:1` atlas
 
-Expect aimless wandering at first. Within a few minutes (use ⏩) it starts heading for food.
-
-Built with [three.js](https://threejs.org/) r128 from cdnjs. No other dependencies.
+Built to be lightweight (**~624 KB** total assets) and zero-build for instant static hosting.

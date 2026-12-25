@@ -1,169 +1,1626 @@
-/* ===== game: renderer, sky, input, UI, permanent saving ===== */
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-document.body.prepend(renderer.domElement);
-const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcfe8ff,45,130);
-const camera=new THREE.PerspectiveCamera(50,1,.1,500);
-const hemi=new THREE.HemisphereLight(0xffffff,0x6f8f5f,.95);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff0d8,1.15);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
-{const c=sun.shadow.camera;c.left=c.bottom=-22;c.right=c.top=22;c.near=1;c.far=140;c.updateProjectionMatrix()}sun.shadow.bias=-.0006;scene.add(sun,sun.target);
-function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
-addEventListener('resize',resize);resize();
-const ov=$('ov');
-function mkLabel(){const e=document.createElement('div');e.className='tb';ov.appendChild(e);return e}
+/* =====================================================================
+   Terra Pixel — 2:1 Isometric Pixel-Art Earth Sandbox
+   Built on nb3-pixel-scene-craft V6.2 assets (640x360 logical canvas)
+   ===================================================================== */
+(() => {
+  "use strict";
 
-/* sky, stars, moon, clouds, rain */
-const sky=new THREE.Mesh(new THREE.SphereGeometry(200,24,12),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{t:{value:new THREE.Color()},b:{value:new THREE.Color()}},
- vertexShader:'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:'uniform vec3 t;uniform vec3 b;varying float h;void main(){gl_FragColor=vec4(mix(b,t,smoothstep(-.05,.6,h)),1.);}'}));scene.add(sky);
-const sp=new Float32Array(750);for(let i=0;i<250;i++){const u=R()*TAU,v=.12+R()*.88,r=Math.sqrt(1-v*v);sp[i*3]=Math.cos(u)*r*180;sp[i*3+1]=v*180;sp[i*3+2]=Math.sin(u)*r*180}
-const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
-const starsM=new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});scene.add(new THREE.Points(sg,starsM));
-const moon=mesh(new THREE.SphereGeometry(5,16,12),new THREE.MeshBasicMaterial({color:0xf3f1e0,fog:false}),-70,100,-120,scene);moon.castShadow=false;moon.visible=false;
-const clouds=[],cmat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.92});
-for(let i=0;i<9;i++){const g=new THREE.Group();for(let j=0;j<4;j++){const o=new THREE.Mesh(new THREE.BoxGeometry(5+R()*5,1.6+R(),4+R()*3),cmat);o.position.set(j*4-6,R()*.8,R()*3);g.add(o)}g.position.set(R()*160-80,34+R()*8,R()*160-80);scene.add(g);clouds.push(g)}
-const cols={dT:new THREE.Color(0x3f86d8),dB:new THREE.Color(0xcfe8ff),nT:new THREE.Color(0x050918),nB:new THREE.Color(0x131c33),rT:new THREE.Color(0x77838f),rB:new THREE.Color(0x9aa5b0),dusk:new THREE.Color(0xff9a5a)},tc=new THREE.Color(),bc=new THREE.Color();
-const RN=700,rp=new Float32Array(RN*6),rattr=new THREE.BufferAttribute(rp,3),rg=new THREE.BufferGeometry();rg.setAttribute('position',rattr);
-const rainM=new THREE.LineBasicMaterial({color:0xcfe3f5,transparent:true,opacity:0,fog:false}),rain=new THREE.LineSegments(rg,rainM);rain.frustumCulled=false;scene.add(rain);
-const rd=[];for(let i=0;i<RN;i++)rd.push({x:(R()-.5)*50,y:R()*25,z:(R()-.5)*50});
-const campLights=[0,1].map(()=>{const l=new THREE.PointLight(0xffa24a,0,12,2);scene.add(l);return l});
+  const W = 640;
+  const H = 360;
+  const WATER_FPS = 7;
 
-/* vegetation: trees, rocks, bushes, logs, stones; grass and flowers as instances */
-function populate(inArea){const dr=mulberry(T.seed*7+(T.popN=(T.popN||0)+1));
- for(let x=-N/2+3;x<N/2-3;x+=1.7)for(let z=-N/2+3;z<N/2-3;z+=1.7){const px=x+(dr()-.5)*1.5,pz=z+(dr()-.5)*1.5;if(inArea&&!inArea(px,pz))continue;
-  const h=gy(px,pz);if(h<.9||slopeAt(px,pz)>.75||Math.hypot(px,pz)<3.5)continue;
-  const f=fbm(px*.09,pz*.09,T.seed+31,3),p=dr(),pt=h>8.4?0:f>.52?.4:.03,pr=.02+(h>4?.07:0),pb=.03+(f>.4&&f<.55?.04:0);let c=pt;
-  if(p<c)mkTree(px,pz);else if(p<(c+=pr))mkRock(px,pz);else if(p<(c+=pb))mkBush(px,pz);else if(p<(c+=.012))mkLog(px,pz);else if(p<(c+=.015))mkStone(px,pz)}}
-const DEC={g:null,f:null,list:[],dm:new THREE.Object3D()};
-function genDecor(){const dr=mulberry(T.seed*3+1);DEC.list=[];for(let k=0;k<3200&&DEC.list.length<1900;k++){const x=(dr()*2-1)*(N/2-4),z=(dr()*2-1)*(N/2-4);DEC.list.push({x,z,fl:dr()<.2,s:.7+dr()*.8,r:dr()*3,c:Math.floor(dr()*4)})}
- if(!DEC.g){DEC.g=new THREE.InstancedMesh(new THREE.BoxGeometry(.1,.35,.1),new THREE.MeshStandardMaterial({color:0x5aa648,roughness:1}),1600);DEC.f=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.13,.13),new THREE.MeshStandardMaterial({roughness:.7}),420);
-  const fc=[0xff7aa8,0xffd84a,0xffffff,0xb48cff];for(let i=0;i<420;i++)DEC.f.setColorAt(i,new THREE.Color(fc[i%4]));DEC.g.receiveShadow=true;scene.add(DEC.g,DEC.f)}}
-function layoutDecor(){if(!DEC.g)return;let gi=0,fi=0;const dm=DEC.dm;
- for(const d of DEC.list){const h=gy(d.x,d.z),ok=h>.7&&h<6.5&&slopeAt(d.x,d.z)<.9;if(d.fl){if(fi>=420)continue;dm.position.set(d.x,h+.18,d.z);dm.scale.setScalar(ok?1:0);dm.rotation.y=d.r;dm.updateMatrix();DEC.f.setMatrixAt(fi++,dm.matrix)}
-  else{if(gi>=1600)continue;dm.position.set(d.x,h+.17*d.s,d.z);dm.scale.setScalar(ok?d.s:0);dm.rotation.y=d.r;dm.updateMatrix();DEC.g.setMatrixAt(gi++,dm.matrix)}}
- if(DEC.g.instanceMatrix)DEC.g.instanceMatrix.needsUpdate=true;if(DEC.f.instanceMatrix)DEC.f.instanceMatrix.needsUpdate=true;T.decorDirty=false}
+  const ERAS = [
+    { name: "Era 1 · Dawn", need: 0, desc: "Campfire & foraging" },
+    { name: "Era 2 · Timber Village", need: 60, desc: "Huts, farms & boats" },
+    { name: "Era 3 · Stone Valley", need: 165, desc: "Cottages & windmill" },
+    { name: "Era 4 · Trade Town", need: 310, desc: "Market stalls & bustling trade" },
+    { name: "Era 5 · Solar Harbor", need: 500, desc: "Lighthouse & clean solar homes" },
+  ];
 
-/* ---------- permanent saving ---------- */
-const KEY='pip-world-v2';
-const b64=a=>{let s='';const u=new Uint8Array(a.buffer);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
-const unb64=(s,C)=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new C(u.buffer)};
-function serialize(){const q=a=>{const o=new Int16Array(a.length);for(let i=0;i<a.length;i++)o[i]=Math.round(a[i]*100);return o},objs=[];
- for(const o of W.objs){if(o.type==='human'||o.gone)continue;const d={id:o.id,t:o.type,x:+o.x.toFixed(2),z:+o.z.toFixed(2)};
-  if(o.type==='tree')Object.assign(d,{sp:o.sp,s:+o.s.toFixed(2),hp:o.hp});else if(o.type==='rock')Object.assign(d,{s:+o.s.toFixed(2),hp:o.hp});else if(o.type==='bush')Object.assign(d,{food:o.food,regrow:o.regrow});
-  else if(o.kind==='animal')Object.assign(d,{yaw:+o.yaw.toFixed(2),prod:o.prod,ready:o.ready,grumpy:o.grumpy});
-  else if(o.kind==='struct')Object.assign(d,{yaw:o.yaw,done:o.done,i:o.i,owner:o.owner,crops:o.crops.map(c=>+c.grow.toFixed(2))});objs.push(d)}
- const humans=W.humans.map(h=>({id:h.id,role:h.role,name:h.name,pal:h.pal,x:+h.x.toFixed(2),z:+h.z.toFixed(2),yaw:h.yaw,n:h.n,em:h.em,tr:h.tr,inv:h.inv,tl:h.tl,mem:h.mem,known:h.known,epi:h.epi,pref:h.pref,rel:h.rel,thoughts:h.thoughts,disc:h.disc,self:h.self,goal:h.goal,status:h.status,home:h.home,value:h.value,count:h.count,stats:h.stats,proj:h.proj?{type:h.proj.type,oid:h.proj.obj.id,i:h.proj.i}:null}));
- return JSON.stringify({v:2,seed:T.seed,R0:T.R0,H:b64(q(T.H)),H0:b64(q(T.H0)),rev:[...T.rev],tod:W.tod,day:W.day,time:W.time,rainT:W.rainT,rain:W.rain,rainWait:W.rainWait,nid:_id,objs,humans})}
-function clearWorld(){for(const o of W.objs.slice())unreg(o);for(const f of W.floats)f.e.remove&&f.e.remove();W.floats=[];W.pops=[];select(null)}
-function restoreStruct(d){const so=mkStruct(d.t,d.x,d.z,d.yaw,{id:d.id,owner:d.owner}),bl=BP[d.t]();for(let i=0;i<d.i;i++)putBlock(so,bl[i],false);so.i=d.i;if(d.done)finishStruct(so);so.crops.forEach((c,k)=>{if(d.crops&&d.crops[k]!=null)c.grow=d.crops[k]})}
-function loadState(s){const d=typeof s==='string'?JSON.parse(s):s;clearWorld();T.seed=d.seed;T.R0=d.R0;
- const a=unb64(d.H,Int16Array),b=unb64(d.H0,Int16Array);for(let i=0;i<V*V;i++){T.H[i]=a[i]/100;T.H0[i]=b[i]/100}computeStash(0,V*V);T.rev=new Set(d.rev);
- if(T.mesh)refreshTerrain(0,N,0,N);else buildTerrain();
- W.tod=d.tod;W.day=d.day;W.time=d.time;W.rainT=d.rainT;W.rain=d.rain;W.rainWait=d.rainWait;_id=d.nid;
- const mk={tree:mkTree,rock:mkRock,log:mkLog,stone:mkStone,bush:mkBush,food:mkFood};
- for(const o of d.objs){if(mk[o.t])mk[o.t](o.x,o.z,o);else if(ITEMS.includes(o.t))spawnItem(o.t,o.x,o.z,false,o);else if(PETS[o.t])mkAnimal(o.t,o.x,o.z,o);else restoreStruct(o)}
- for(const h of d.humans){const hh=addHuman(h.role,h.x,h.z,h);if(hh&&h.proj){const so=W.byId[h.proj.oid];if(so)hh.proj={type:h.proj.type,obj:so,blocks:BP[h.proj.type](),i:h.proj.i}}}
- genDecor();layoutDecor();T.dirty=true;rebuildBlocked()}
-let toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.style.opacity='1';toastT=2.2}
-function saveWorld(quiet){try{localStorage.setItem(KEY,serialize());if(!quiet)toast('Saved');return true}catch(e){toast('Could not save');return false}}
-function startSpot(){for(let r=0;r<12;r+=1)for(let k=0;k<12;k++){const a=k/12*TAU,x=Math.cos(a)*r,z=Math.sin(a)*r;if(landAt(x,z)&&gy(x,z)>.9&&slopeAt(x,z)<.5)return[x,z]}return[0,0]}
-function ensureResources(){const want={tree:20,rock:9,bush:6,log:3,stone:4},mk={tree:mkTree,rock:mkRock,bush:mkBush,log:mkLog,stone:mkStone};
- for(const t in want){let have=W.objs.filter(o=>o.type===t).length,tries=0;while(have<want[t]&&tries++<800){const a=R()*TAU,r=4+R()*18,x=Math.cos(a)*r,z=Math.sin(a)*r;if(!landAt(x,z)||gy(x,z)<.9||slopeAt(x,z)>.6)continue;if(W.objs.some(o=>Math.hypot(o.x-x,o.z-z)<1.5))continue;mk[t](x,z);have++}}}
-function reachCount(sx,sz){const q=[Math.round(sz+N/2)*V+Math.round(sx+N/2)],seen=new Uint8Array(V*V);seen[q[0]]=1;let n=0;while(q.length){const c=q.pop();n++;const cx=c%V,cz=(c/V)|0;for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dz)continue;const nx=cx+dx,nz=cz+dz;if(nx<2||nz<2||nx>N-2||nz>N-2)continue;const j=nz*V+nx;if(seen[j]||T.H[j]<SEA+.3)continue;if(Math.abs(T.H[j]-T.H[c])>1.1*(dx&&dz?1.414:1))continue;seen[j]=1;q.push(j)}}return n}
-function genNew(){clearWorld();T.rev.clear();T.popN=0;T.R0=16;let seed=0,tries=0;do{seed=1+Math.floor(R()*99999);genTerrain(seed);const[sx,sz]=startSpot();if(reachCount(sx,sz)>=260)break}while(++tries<8);if(T.mesh)refreshTerrain(0,N,0,N);else buildTerrain();
- W.tod=.32;W.day=1;W.time=0;W.rainT=0;W.rain=0;W.rainWait=160;populate();ensureResources();genDecor();layoutDecor();rebuildBlocked();
- for(const[k,x,z]of[['chicken',-5,3],['chicken',-4,4.5],['chicken',6,2],['cow',7,5],['cow',5,-2],['dog',-3,-4]]){let px=x,pz=z;if(!landAt(px,pz)){[px,pz]=startSpot();px+=2}mkAnimal(k,px,pz)}
- const[sx,sz]=startSpot();addHuman('builder',sx,sz)}
+  const SEASONS = ["Spr", "Sum", "Aut", "Win"];
+  const NAMES = [
+    "Aria", "Bram", "Cora", "Dax", "Elin", "Finn", "Gwen", "Hale", "Iris", "Juno",
+    "Kip", "Lena", "Milo", "Nora", "Owen", "Pipa", "Reed", "Sora", "Taro", "Una",
+    "Vera", "Wren", "Zeke", "Asha", "Ravi", "Meera", "Kavi", "Dev", "Tia", "Nia",
+  ];
+  const ROLES = ["gatherer", "builder", "farmer", "explorer"];
+  const ROLE_COLORS = {
+    gatherer: "Forager",
+    builder: "Builder",
+    farmer: "Farmer",
+    explorer: "Explorer",
+  };
 
-/* ---------- camera and input ---------- */
-const cam={yaw:.6,pitch:.8,dist:16,tx:0,tz:0,follow:true};let sel=null,tool='hand',lastBrush=0;
-const focusObj=()=>(sel&&sel.type==='human')?sel:W.humans[0];
-function updateCam(dt){const f=cam.follow&&focusObj();if(f){cam.tx+=(f.x-cam.tx)*Math.min(1,dt*3);cam.tz+=(f.z-cam.tz)*Math.min(1,dt*3)}
- const gyc=gy(cam.tx,cam.tz);camera.position.set(cam.tx+Math.sin(cam.yaw)*Math.cos(cam.pitch)*cam.dist,Math.max(gyc+2,gyc+Math.sin(cam.pitch)*cam.dist),cam.tz+Math.cos(cam.yaw)*Math.cos(cam.pitch)*cam.dist);camera.lookAt(cam.tx,gyc+.8,cam.tz)}
-const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
-function pickObj(e){ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight*2-1));ray.setFromCamera(ndc,camera);
- for(const h of ray.intersectObjects(scene.children,true)){let m=h.object;while(m&&!(m.userData&&m.userData.o))m=m.parent;if(m&&m.userData.o&&!m.userData.o.gone)return m.userData.o}return null}
-function groundAt(e){ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight*2-1));ray.setFromCamera(ndc,camera);const h=ray.intersectObject(T.mesh);return h.length?{x:h[0].point.x,z:h[0].point.z}:null}
-const BR={raise:[2.4,.3],lower:[2.4,.3],water:[3,1],dig:[1.4,.3]};
-function brush(e){const now=performance.now();if(now-lastBrush<70)return;lastBrush=now;const g=groundAt(e);if(g){const b=BR[tool];editTerrain(g.x,g.z,b[0],b[1],tool)}}
-const ptrs=new Map();let drag=null,pinch=0;const dom=renderer.domElement;
-dom.addEventListener('pointerdown',e=>{if(dom.setPointerCapture)try{dom.setPointerCapture(e.pointerId)}catch(x){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(ptrs.size===1){if(tool!=='hand'){drag={brush:true};brush(e);return}drag={o:pickObj(e),sx:e.clientX,sy:e.clientY,moved:false,lx:e.clientX,ly:e.clientY}}
- else{if(drag&&drag.o&&drag.on)dropObj(drag.o);drag=null;const p=[...ptrs.values()];pinch=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)}});
-dom.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const px=p.x,py=p.y;p.x=e.clientX;p.y=e.clientY;
- if(ptrs.size>=2){const q=[...ptrs.values()],d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);if(pinch>0)cam.dist=clamp(cam.dist*pinch/d,5,70);pinch=d;
-  const mx=((e.clientX-px)/2)*.04,my=((e.clientY-py)/2)*.04;cam.follow=false;$('bFol').classList.remove('on');cam.tx-=(Math.cos(cam.yaw)*mx+Math.sin(cam.yaw)*my);cam.tz-=(-Math.sin(cam.yaw)*mx+Math.cos(cam.yaw)*my);return}
- if(!drag)return;if(drag.brush){brush(e);return}
- if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>8)drag.moved=true;
- if(drag.o&&drag.moved){if(!drag.on){drag.on=true;drag.o.held=true;if(drag.o.type==='human'){drag.o.task=null}}const g=groundAt(e);if(g){drag.o.x=clamp(g.x,-N/2+3,N/2-3);drag.o.z=clamp(g.z,-N/2+3,N/2-3)}}
- else if(drag.moved){cam.yaw-=(e.clientX-drag.lx)*.007;cam.pitch=clamp(cam.pitch+(e.clientY-drag.ly)*.006,.25,1.45)}
- drag.lx=e.clientX;drag.ly=e.clientY});
-function dropObj(o){o.held=false;if(gy(o.x,o.z)<SEA+.2){const[sx,sz]=startSpot();o.x=sx+1;o.z=sz+1}if(o.type==='human'){o.task=null;o.gt=-9;o.px=null}noticeNew(o);T.dirty=true}
-function up(e){ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=0;if(drag&&ptrs.size===0){if(drag.on)dropObj(drag.o);else if(!drag.brush&&!drag.moved)select(drag.o||null);drag=null}}
-dom.addEventListener('pointerup',up);dom.addEventListener('pointercancel',up);
-dom.addEventListener('wheel',e=>{cam.dist=clamp(cam.dist*(1+Math.sign(e.deltaY)*.08),5,70)},{passive:true});
+  // Sub-tool palette definitions
+  const TOOL_VARIANTS = {
+    inspect: [],
+    human: [],
+    animal: [
+      { id: "deer", label: "Deer", icon: "🦌" },
+      { id: "sheep", label: "Sheep", icon: "🐑" },
+      { id: "rabbit", label: "Rabbit", icon: "🐇" },
+      { id: "wolf", label: "Wolf", icon: "🐺" },
+      { id: "bird", label: "Bird", icon: "🕊" },
+    ],
+    flora: [
+      { id: "oak", label: "Oak", icon: "🌳" },
+      { id: "pine", label: "Pine", icon: "🌲" },
+      { id: "maple", label: "Maple", icon: "🍁" },
+      { id: "palm", label: "Palm", icon: "🌴" },
+      { id: "cactus", label: "Cactus", icon: "🌵" },
+      { id: "berry", label: "Berry", icon: "🫐" },
+      { id: "ore_rock", label: "Ore", icon: "⛏" },
+    ],
+    terrain: [
+      { id: "grass", label: "Grass", icon: "🟩" },
+      { id: "water", label: "Water", icon: "🌊" },
+      { id: "stone", label: "Stone Path", icon: "🧱" },
+      { id: "sand", label: "Sand", icon: "🟨" },
+      { id: "snow", label: "Snow", icon: "⬜" },
+    ],
+    build: [
+      { id: "campfire", label: "Campfire", icon: "🔥" },
+      { id: "tent", label: "Tent", icon: "⛺" },
+      { id: "hut", label: "Hut", icon: "🛖" },
+      { id: "farm", label: "Farm", icon: "🌾" },
+      { id: "cottage", label: "Cottage", icon: "🏡" },
+      { id: "windmill", label: "Windmill", icon: "🌬" },
+      { id: "market", label: "Market", icon: "🏪" },
+      { id: "solar_house", label: "Solar Home", icon: "☀" },
+      { id: "lighthouse", label: "Lighthouse", icon: "🗼" },
+    ],
+    weather: [
+      { id: "clear", label: "Clear", icon: "☀" },
+      { id: "rain", label: "Rain", icon: "🌧" },
+      { id: "snow", label: "Snow", icon: "❄" },
+      { id: "storm", label: "Storm", icon: "⛈" },
+      { id: "bless", label: "Blessing", icon: "✨" },
+    ],
+    disaster: [
+      { id: "meteor", label: "Meteor", icon: "☄" },
+      { id: "lightning", label: "Lightning", icon: "⚡" },
+    ],
+  };
 
-/* ---------- UI ---------- */
-const selEl=$('sel');
-function select(o){sel=o;if(!o){selEl.style.display='none';return}selEl.style.display='block';
- selEl.innerHTML='<b>'+(o.type==='human'?o.name+' ('+o.ht.label+')':NAMES[o.type]||o.type)+'</b>'+(o.kind==='struct'&&!o.done?' (building)':'')+'<br><button id="del">Delete</button>';
- $('del').onclick=()=>{const t=sel;select(null);if(t)unreg(t)}}
-let htype='builder',spdI=0;
-const spot=()=>{const a=R()*TAU,d=1.5+R()*2.5;let x=clamp(cam.tx+Math.cos(a)*d,-N/2+4,N/2-4),z=clamp(cam.tz+Math.sin(a)*d,-N/2+4,N/2-4);if(!landAt(x,z)){const[sx,sz]=startSpot();x=sx+R()*2;z=sz+R()*2}return[x,z]};
-const drop=o=>{if(o){o.y=3;o.vy=0;noticeNew(o)}return o};
-$('bH').onclick=()=>{const[x,z]=spot();drop(addHuman(htype,x,z))};
-$('bHT').onclick=()=>{htype=htype==='builder'?'farmer':htype==='farmer'?'explorer':'builder';$('bHT').textContent=ROLES[htype].label};
-for(const[id,k]of[['bDog','dog'],['bCow','cow'],['bChi','chicken']])$(id).onclick=()=>{if(W.animals.length<24){const[x,z]=spot();drop(mkAnimal(k,x,z))}};
-$('bTree').onclick=()=>{const[x,z]=spot();drop(mkTree(x,z))};$('bRock').onclick=()=>{const[x,z]=spot();drop(mkRock(x,z))};$('bFood').onclick=()=>{const[x,z]=spot();drop(mkFood(x,z))};
-for(const[id,t]of[['bRaise','raise'],['bLower','lower'],['bWater','water'],['bDig','dig']])$(id).onclick=()=>{tool=tool===t?'hand':t;for(const[i2,t2]of[['bRaise','raise'],['bLower','lower'],['bWater','water'],['bDig','dig']])$(i2).classList.toggle('on',tool===t2);toast(tool==='hand'?'Hand tool':'Drag on the land to '+tool)};
-$('bExp').onclick=()=>{const old=new Float32Array(T.H),g=expandLand();populate((x,z)=>old[Math.round(z+N/2)*V+Math.round(x+N/2)]<.9);toast('Land grew by '+g+' tiles');saveWorld(true)};
-$('bRain').onclick=()=>{W.rainT=W.rainT?0:1;W.rainWait=90;$('bRain').classList.toggle('on',!!W.rainT)};
-$('bNight').onclick=()=>{W.tod=W.night>.5?.32:.82;toast(W.night>.5?'Morning':'Night')};
-$('bFol').onclick=()=>{cam.follow=!cam.follow;$('bFol').classList.toggle('on',cam.follow)};
-$('bSp').onclick=()=>{spdI=(spdI+1)%3;W.speed=[1,3,8][spdI];$('bSp').textContent='Speed '+W.speed+'x'};
-let newArm=0;$('bNew').onclick=()=>{if(W.time-newArm<4&&newArm){newArm=0;$('bNew').textContent='New World';genNew();saveWorld(true);toast('A new world')}else{newArm=W.time||.01;$('bNew').textContent='Tap again to erase';setTimeout(()=>{$('bNew').textContent='New World';newArm=0},4500)}};
-let mindOpen=false;$('bMind').onclick=()=>{mindOpen=!mindOpen;$('mind').style.display=mindOpen?'block':'none';$('bMind').classList.toggle('on',mindOpen)};
-const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-function bars(h){const f=(l,v,c)=>'<div class="nb"><span>'+l+'</span><div class="bar"><i style="width:'+Math.round(clamp(v,0,1)*100)+'%;background:'+c+'"></i></div></div>',I=h.inv,tn=['none','stone','iron'];
- return '<b>'+esc(h.name)+'</b> <small>'+h.ht.label+' | day '+W.day+' | mood '+(h.mood>.25?'good':h.mood<-.25?'low':'okay')+'</small>'+f('Hunger',h.n.hunger,'#ef6b4a')+f('Energy',h.n.energy,'#4a8cff')+f('Curious',h.n.curiosity,'#a78bfa')+f('Social',1-h.n.social,'#4caf6a')
-  +'<div>Wood '+I.wood+' | Stone '+I.stone+' | Food '+I.food+'</div><div>Coal '+I.coal+' | Iron '+I.iron+' | Ingot '+I.ingot+' | Gold '+I.gold+' | Gems '+I.gem+'</div><div>Axe: '+tn[h.tl.axe]+' | Pick: '+tn[h.tl.pick]+'</div><div>Now: '+esc(h.status||'')+'</div>'}
-function mindHTML(h){if(!h)return'<p>No humans yet.</p>';const li=a=>a.length?a.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>-</p>',E=h.em;
- return '<b>'+esc(h.name)+'</b><p>'+esc(h.self.id)+'</p><h4>Right now</h4><p>Goal: '+h.goal+' | next: '+esc(h.workLabel||'-')+'</p><p>Joy '+Math.round(E.joy*100)+'% | Fear '+Math.round(E.fear*100)+'% | Sad '+Math.round(E.sad*100)+'% | Pride '+Math.round(E.pride*100)+'%</p>'
-  +'<h4>Inner voice</h4>'+(AI.on?'':'<p>AI minds are off. Tap AI to connect an endpoint and they will think and talk.</p>')+li(h.thoughts.slice(-8).reverse().map(t=>t.k==='say'?'said: "'+t.txt+'"':t.txt))+'<h4>Memories</h4>'+li(h.epi.slice(-5).reverse().map(e=>(e.val>0?'+ ':'- ')+e.txt))
-  +'<h4>Discoveries</h4>'+li(h.disc.slice(-5).reverse())+'<h4>Friends</h4>'+li(Object.keys(h.rel).map(id=>{const o=W.byId[id];return o?o.name+' ('+Math.round(h.rel[id]*100)+'%)':null}).filter(Boolean))}
+  // DOM references
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  ctx.imageSmoothingEnabled = false;
 
-function sendChat(){const h=focusObj(),t=$('chatIn').value.trim();if(!h||!t)return;$('chatIn').value='';if(!AI.on){toast('Connect an AI first (AI button) so they can answer');return}aiChat(h,t)}
-$('chatSend').onclick=sendChat;$('chatIn').onkeydown=e=>{if(e.key==='Enter')sendChat()};
-/* ---------- render ---------- */
-const v3=new THREE.Vector3();
-function project(x,y,z){v3.set(x,y,z).project(camera);return[(v3.x*.5+.5)*innerWidth,(-v3.y*.5+.5)*innerHeight,v3.z<1]}
-let hudT=0;
-function render(dt){
- const n=W.night,r=W.rain*(1-n*.5),el=Math.sin((W.tod-.25)*TAU),dusk=clamp(1-Math.abs(el)*4,0,1)*(1-W.rain*.6);
- tc.copy(cols.dT).lerp(cols.rT,r).lerp(cols.nT,n);bc.copy(cols.dB).lerp(cols.rB,r).lerp(cols.nB,n).lerp(cols.dusk,dusk*.55);
- sky.material.uniforms.t.value.copy(tc);sky.material.uniforms.b.value.copy(bc);scene.fog.color.copy(bc);scene.fog.near=lerp(45,18,W.rain);
- sun.intensity=lerp(1.15,.14,n)*(1-.55*W.rain);sun.color.setHex(n>.5?0x8aa6ff:dusk>.4?0xffb070:0xfff0d8);hemi.intensity=lerp(.95,.3,n)*(1-.25*W.rain);
- starsM.opacity=clamp((n-.4)*1.8,0,1)*(1-W.rain);moon.visible=n>.5;
- for(const c of clouds){c.position.x+=dt*.7;if(c.position.x>110)c.position.x=-110}
- updateCam(dt);const sa=(W.tod-.25)*TAU;sun.position.set(cam.tx+Math.cos(sa)*34,Math.max(6,Math.sin(sa)*34+8),cam.tz+12);sun.target.position.set(cam.tx,0,cam.tz);
- if(T.water){T.water.position.y=SEA-.03+Math.sin(W.time*.8)*.025;}
- let ci=0;for(const o of W.objs)if(o.type==='campfire'&&o.done&&ci<2){const l=campLights[ci++];l.position.set(o.x,gy(o.x,o.z)+1,o.z);l.intensity=(.5+n*2.2)*(.85+.15*Math.sin(W.time*13+ci))}
- for(;ci<2;ci++)campLights[ci].intensity=0;
- rainM.opacity=W.rain*.55;if(W.rain>.02){for(let i=0;i<RN;i++){const d=rd[i];d.y-=dt*22;if(d.y<0){d.y=22+R()*4;d.x=(R()-.5)*50;d.z=(R()-.5)*50}const x=cam.tx+d.x,z=cam.tz+d.z;rp[i*6]=x;rp[i*6+1]=d.y;rp[i*6+2]=z;rp[i*6+3]=x-.05;rp[i*6+4]=d.y+.7;rp[i*6+5]=z}rattr.needsUpdate=true}
- for(const h of W.humans){const[x,y,vis]=project(h.x,gy(h.x,h.z)+2.1,h.z),l=h.label;l.style.display=vis?'block':'none';l.style.left=x+'px';l.style.top=y+'px';
-  const sp=h.sayT>0,html=sp?'<b>'+esc(h.name)+':</b> '+esc(h.say):'<b>'+esc(h.name)+'</b> '+esc(h.status||'')+'<small>Wood '+h.inv.wood+' | Stone '+h.inv.stone+' | Food '+h.inv.food+'</small>';if(l._h!==html){l.className='tb'+(sp?' sp':'');l.innerHTML=html;l._h=html}}
- for(const f of W.floats){f.t+=dt;const[x,y,vis]=project(f.x,gy(f.x,f.z)+f.y+f.t*.6,f.z);f.e.style.left=x+'px';f.e.style.top=y+'px';f.e.style.opacity=vis?String(Math.max(0,1-f.t/1.4)):'0'}
- W.floats=W.floats.filter(f=>{if(f.t>1.4){f.e.remove&&f.e.remove();return false}return true});
- if(T.decorDirty&&W.time-(DEC.t||0)>1){DEC.t=W.time;layoutDecor()}
- hudT+=dt;if(hudT>.3){hudT=0;const h=focusObj();$('hud').innerHTML=h?bars(h):'<b>No humans</b> - tap Add Human';if(mindOpen)$('mindBody').innerHTML=mindHTML(h)}
- if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity='0'}
- renderer.render(scene,camera)}
-let last=performance.now(),saveT=0;
-function frame(t){requestAnimationFrame(frame);const dt=Math.min(.1,(t-last)/1000);last=t;let rem=dt*W.speed;while(rem>0){const s=Math.min(rem,.05);simStep(s);rem-=s}render(dt);
- saveT+=dt;if(saveT>15){saveT=0;saveWorld(true)}}
-addEventListener('visibilitychange',()=>{if(document.hidden)saveWorld(true)});addEventListener('pagehide',()=>saveWorld(true));addEventListener('beforeunload',()=>saveWorld(true));
+  const viewport = document.getElementById("viewport");
+  const loader = document.getElementById("loader");
+  const subbar = document.getElementById("subbar");
+  const inspector = document.getElementById("inspector");
+  const inspTitle = document.getElementById("inspTitle");
+  const inspSub = document.getElementById("inspSub");
+  const inspBody = document.getElementById("inspBody");
+  const toastStack = document.getElementById("toastStack");
 
-/* ---------- start: load the saved world, or begin a new one ---------- */
-(function init(){let ok=false;try{const raw=localStorage.getItem(KEY);if(raw){loadState(raw);ok=true}}catch(e){ok=false;try{clearWorld()}catch(x){}}
- if(!ok)genNew();else toast('Welcome back - day '+W.day);
- requestAnimationFrame(frame)})();
+  const elEraName = document.getElementById("eraName");
+  const elEraPct = document.getElementById("eraPct");
+  const elEraFill = document.getElementById("eraFill");
+  const elEraBar = document.getElementById("eraBar");
+  const elTime = document.getElementById("statTime");
+  const elHumans = document.getElementById("statHumans");
+  const elAnimals = document.getElementById("statAnimals");
+  const elWood = document.getElementById("statWood");
+  const elFood = document.getElementById("statFood");
+  const elStone = document.getElementById("statStone");
+
+  // Offscreen canvases for static master + dynamic terrain edits + water tint
+  const terrainCanvas = document.createElement("canvas");
+  terrainCanvas.width = W;
+  terrainCanvas.height = H;
+  const tctx = terrainCanvas.getContext("2d");
+  tctx.imageSmoothingEnabled = false;
+
+  const decalCanvas = document.createElement("canvas");
+  decalCanvas.width = W;
+  decalCanvas.height = H;
+  const dctx = decalCanvas.getContext("2d");
+  dctx.imageSmoothingEnabled = false;
+
+  // Dynamic simulation state
+  const state = {
+    speed: 1,
+    dayCycle: true,
+    tod: 0.28, // 0=midnight, 0.25=dawn, 0.5=noon, 0.75=sunset
+    year: 1,
+    season: 0,
+    dayTime: 0,
+    weather: "clear", // clear | rain | snow | storm
+    lightningFlash: 0,
+    shake: 0,
+    soundOn: false,
+    toolCat: "inspect",
+    toolSub: {
+      animal: "deer",
+      flora: "oak",
+      terrain: "grass",
+      build: "hut",
+      weather: "rain",
+      disaster: "meteor",
+    },
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    era: 0,
+    progress: 0,
+    stock: { wood: 14, food: 24, stone: 6, ore: 0 },
+    entities: [],
+    particles: [],
+    meteors: [],
+    birds: [],
+    boats: [],
+    fish: [],
+    rainDrops: [],
+    stars: [],
+    selected: null,
+    nextId: 1,
+    waterFrame: 0,
+    waterAcc: 0,
+    simTime: 0,
+    birthTimer: 16,
+    buildTimer: 7,
+    stormTimer: 3,
+    toastTimer: 0,
+    hudAcc: 0,
+    audioCtx: null,
+  };
+
+  // Runtime assets loaded from assets/
+  let masterImg = null;
+  let atlasImg = null;
+  let manifest = null;
+  let sceneMeta = null;
+  let waterMask = new Uint8Array(W * H); // 1 = water, 2 = waterfall
+  let walkMask = new Uint8Array(W * H);  // 1 = walkable land
+  let waterCoords = [];                  // sparse water pixel coords for fast stepped glints
+  let fallCoords = [];                   // waterfall pixel coords
+
+  // ---------------- Web Audio Synth (subtle, zero external files) ----------------
+  function initAudio() {
+    if (!state.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) state.audioCtx = new AC();
+    }
+    if (state.audioCtx && state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, dur = 0.08, type = "sine", vol = 0.05, slideTo = null) {
+    if (!state.soundOn || !state.audioCtx) return;
+    const now = state.audioCtx.currentTime;
+    const osc = state.audioCtx.createOscillator();
+    const g = state.audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g).connect(state.audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  function playNoise(dur = 0.25, vol = 0.06) {
+    if (!state.soundOn || !state.audioCtx) return;
+    const len = Math.floor(state.audioCtx.sampleRate * dur);
+    const buf = state.audioCtx.createBuffer(1, len, state.audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = state.audioCtx.createBufferSource();
+    src.buffer = buf;
+    const g = state.audioCtx.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(state.audioCtx.destination);
+    src.start();
+  }
+
+  function sfxPop() { playTone(460, 0.06, "triangle", 0.045, 620); }
+  function sfxBuild() { playTone(260, 0.09, "square", 0.035, 390); }
+  function sfxEra() {
+    playTone(392, 0.16, "triangle", 0.06);
+    setTimeout(() => playTone(523.25, 0.18, "triangle", 0.06), 110);
+    setTimeout(() => playTone(659.25, 0.28, "triangle", 0.07), 230);
+  }
+  function sfxThunder() { playNoise(0.5, 0.09); playTone(95, 0.35, "sawtooth", 0.05, 36); }
+  function sfxMeteor() { playNoise(0.65, 0.12); playTone(120, 0.45, "sawtooth", 0.07, 28); }
+
+  // ---------------- Toast Notifications ----------------
+  function toast(msg, milestone = false) {
+    const el = document.createElement("div");
+    el.className = "toast" + (milestone ? " milestone" : "");
+    el.textContent = msg;
+    toastStack.appendChild(el);
+    while (toastStack.children.length > 4) toastStack.firstChild.remove();
+    setTimeout(() => el.remove(), milestone ? 4800 : 3000);
+  }
+
+  // ---------------- Utilities ----------------
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+  const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+
+  function idxOf(x, y) {
+    const ix = clamp(x | 0, 0, W - 1);
+    const iy = clamp(y | 0, 0, H - 1);
+    return iy * W + ix;
+  }
+  function isWater(x, y) { return waterMask[idxOf(x, y)] > 0; }
+  function isWalkable(x, y) {
+    if (x < 6 || x > W - 6 || y < 6 || y > H - 6) return false;
+    return walkMask[idxOf(x, y)] === 1;
+  }
+
+  function loadImage(src) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = rej;
+      im.src = src;
+    });
+  }
+
+  // ---------------- Asset Boot & Mask Extraction ----------------
+  async function loadAssets() {
+    const [master, atlas, wImg, nImg, man, meta] = await Promise.all([
+      loadImage("assets/earth_master.png"),
+      loadImage("assets/sprites_atlas.png"),
+      loadImage("assets/earth_water_mask.png"),
+      loadImage("assets/earth_walk_nav.png"),
+      fetch("assets/sprites_manifest.json").then((r) => r.json()),
+      fetch("assets/scene_meta.json").then((r) => r.json()),
+    ]);
+    masterImg = master;
+    atlasImg = atlas;
+    manifest = man;
+    sceneMeta = meta;
+
+    // Draw base master onto dynamic terrain canvas
+    tctx.clearRect(0, 0, W, H);
+    tctx.drawImage(masterImg, 0, 0);
+
+    // Extract water mask pixels from 06_water_map.png
+    const tmp = document.createElement("canvas");
+    tmp.width = W; tmp.height = H;
+    const xctx = tmp.getContext("2d");
+    xctx.drawImage(wImg, 0, 0);
+    const wd = xctx.getImageData(0, 0, W, H).data;
+    waterCoords = [];
+    fallCoords = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const p = (y * W + x) * 4;
+        if (wd[p] > 128) {
+          const isFall = wd[p + 2] > 128;
+          waterMask[y * W + x] = isFall ? 2 : 1;
+          if (isFall && x % 2 === 0 && y % 3 === 0) fallCoords.push([x, y]);
+          else if (!isFall && (x + y * 3) % 29 === 0) waterCoords.push([x, y]);
+        } else {
+          waterMask[y * W + x] = 0;
+        }
+      }
+    }
+
+    // Extract walkability from 05_walk_nav.png (R >= 128 = walkable)
+    xctx.clearRect(0, 0, W, H);
+    xctx.drawImage(nImg, 0, 0);
+    const nd = xctx.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < W * H; i++) {
+      walkMask[i] = nd[i * 4] >= 128 ? 1 : 0;
+    }
+
+    // Seed decorative starry sky for night mode
+    state.stars = [];
+    for (let i = 0; i < 65; i++) {
+      state.stars.push({
+        x: Math.random() * W,
+        y: Math.random() * (H * 0.65),
+        p: Math.random() * Math.PI * 2,
+      });
+    }
+    state.rainDrops = [];
+    for (let i = 0; i < 140; i++) {
+      state.rainDrops.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        s: rand(120, 210),
+      });
+    }
+  }
+
+  // ---------------- Entity Constructors ----------------
+  function addEntity(obj) {
+    obj.id = state.nextId++;
+    state.entities.push(obj);
+    return obj;
+  }
+
+  function spawnFlora(kind, x, y, hp = 100) {
+    return addEntity({
+      cat: "flora",
+      kind,
+      x: clamp(x, 8, W - 8),
+      y: clamp(y, 8, H - 8),
+      hp,
+      phase: Math.random() * Math.PI * 2,
+      burning: 0,
+      scale: kind === "berry" || kind === "boulder" || kind === "ore_rock" ? 1 : rand(0.92, 1.08),
+      food: kind === "berry" ? 28 : 0,
+      wood: ["oak", "pine", "maple", "palm"].includes(kind) ? 35 : 0,
+      stone: kind === "boulder" || kind === "ore_rock" ? 40 : 0,
+      ore: kind === "ore_rock" ? 18 : 0,
+    });
+  }
+
+  function spawnBuilding(kind, x, y) {
+    return addEntity({
+      cat: "building",
+      kind,
+      x,
+      y,
+      hp: 100,
+      builtAt: state.simTime,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  function spawnHuman(x, y, role = null) {
+    const r = role || pick(ROLES);
+    const name = pick(NAMES);
+    return addEntity({
+      cat: "human",
+      name,
+      role: r,
+      x,
+      y,
+      tx: x,
+      ty: y,
+      speed: rand(14, 21),
+      dir: 1,
+      step: Math.random() * 6,
+      hunger: rand(80, 100),
+      energy: rand(82, 100),
+      age: Math.floor(rand(16, 36)),
+      task: "Exploring",
+      taskTimer: 0,
+      targetId: null,
+      carry: null,
+      mood: "Happy",
+    });
+  }
+
+  function spawnAnimal(kind, x, y) {
+    if (kind === "bird") {
+      state.birds.push({
+        id: state.nextId++,
+        kind: "bird",
+        x,
+        y: clamp(y, 20, H - 40),
+        alt: rand(24, 52),
+        vx: rand(14, 26) * (Math.random() < 0.5 ? 1 : -1),
+        vy: rand(-5, 5),
+        phase: Math.random() * Math.PI * 2,
+      });
+      return;
+    }
+    return addEntity({
+      cat: "animal",
+      kind,
+      x,
+      y,
+      tx: x,
+      ty: y,
+      speed: kind === "rabbit" ? 26 : kind === "wolf" ? 24 : 14,
+      dir: Math.random() < 0.5 ? 1 : -1,
+      step: Math.random() * 6,
+      wait: rand(0.5, 2.5),
+      hp: kind === "wolf" ? 100 : 60,
+    });
+  }
+
+  function spawnParticle(x, y, vx, vy, color, life = 0.6, size = 2, grav = 45) {
+    state.particles.push({ x, y, vx, vy, color, life, maxLife: life, size, grav });
+  }
+
+  function burst(x, y, color, count = 8, speed = 28) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = rand(speed * 0.35, speed);
+      spawnParticle(x, y, Math.cos(a) * s, Math.sin(a) * s - 16, color, rand(0.35, 0.8), Math.random() < 0.4 ? 2 : 1, 55);
+    }
+  }
+
+  // ---------------- World Initialization ----------------
+  function initWorld() {
+    state.entities = [];
+    state.particles = [];
+    state.meteors = [];
+    state.birds = [];
+    state.boats = [];
+    state.fish = [];
+    state.selected = null;
+    state.era = 0;
+    state.progress = 0;
+    state.stock = { wood: 14, food: 24, stone: 8, ore: 0 };
+    state.year = 1;
+    state.season = 0;
+    state.dayTime = 0;
+    state.tod = 0.28;
+    state.weather = "clear";
+    state.birthTimer = 16;
+    state.buildTimer = 7;
+
+    // Reset master terrain & decals
+    if (masterImg) {
+      tctx.clearRect(0, 0, W, H);
+      tctx.drawImage(masterImg, 0, 0);
+    }
+    dctx.clearRect(0, 0, W, H);
+    inspector.hidden = true;
+
+    // Route A: drop crisp 1:1 2.5D trees directly into empty circular stone-rimmed soil pits!
+    for (const pit of sceneMeta.tree_pits) {
+      spawnFlora(pit.kind, pit.x, pit.y);
+    }
+
+    // Extra lush alpine pines along NW mountain edge & NE hill
+    const extraFlora = [
+      ["pine", 232, 68], ["pine", 268, 72], ["pine", 306, 56], ["pine", 362, 46],
+      ["pine", 422, 48], ["pine", 494, 52], ["pine", 522, 82], ["pine", 614, 96],
+      ["oak", 590, 148], ["oak", 564, 178], ["maple", 358, 254], ["oak", 266, 258],
+      ["berry", 364, 186], ["berry", 458, 178], ["berry", 274, 214], ["berry", 336, 240],
+      ["boulder", 568, 72], ["ore_rock", 588, 62], ["ore_rock", 234, 98], ["boulder", 252, 114],
+      ["cactus", 62, 272], ["cactus", 118, 294], ["palm", 506, 266], ["palm", 520, 316],
+    ];
+    for (const [k, x, y] of extraFlora) {
+      if (!isWater(x, y)) spawnFlora(k, x, y);
+    }
+
+    // Starting Dawn settlement right on the cool-grey limestone plateau!
+    const vc = sceneMeta.village_center;
+    spawnBuilding("campfire", vc.x, vc.y);
+    spawnBuilding("tent", vc.x - 32, vc.y - 14);
+    spawnBuilding("tent", vc.x + 30, vc.y - 10);
+
+    // Starting band of humans
+    spawnHuman(vc.x - 10, vc.y + 16, "builder");
+    spawnHuman(vc.x + 14, vc.y + 14, "gatherer");
+    spawnHuman(vc.x + 2, vc.y + 24, "farmer");
+    spawnHuman(vc.x - 22, vc.y + 20, "explorer");
+    spawnHuman(vc.x + 22, vc.y + 26, "gatherer");
+
+    // Starting real Earth wildlife
+    const spawns = [
+      ["deer", 236, 212], ["deer", 260, 232], ["deer", 476, 170], ["deer", 502, 134],
+      ["sheep", 342, 248], ["sheep", 362, 254], ["sheep", 378, 242], ["sheep", 326, 260],
+      ["rabbit", 288, 244], ["rabbit", 412, 248], ["rabbit", 436, 224], ["rabbit", 312, 294],
+      ["wolf", 198, 128], ["wolf", 542, 92],
+    ];
+    for (const [k, x, y] of spawns) {
+      if (!isWater(x, y)) spawnAnimal(k, x, y);
+    }
+
+    // Soaring coastal gulls & mountain birds
+    for (let i = 0; i < 6; i++) {
+      spawnAnimal("bird", rand(60, W - 60), rand(35, H - 90));
+    }
+
+    // Subtle river fish shadows
+    for (let i = 0; i < 7; i++) {
+      const rx = rand(185, 520);
+      const t = (rx - 140) / 440;
+      const ry = 118 + t * 195 + Math.sin(t * Math.PI * 1.9 + 0.25) * 26;
+      state.fish.push({ x: rx, y: ry, dir: 1, p: Math.random() * 6 });
+    }
+
+    updateHUD();
+    toast("Welcome to Terra Pixel! Guide your valley through 5 eras.", true);
+  }
+
+  // ---------------- Civilization Progression ----------------
+  function addProgress(pts) {
+    state.progress = Math.min(ERAS[ERAS.length - 1].need + 40, state.progress + pts);
+    let newEra = 0;
+    for (let i = 0; i < ERAS.length; i++) {
+      if (state.progress >= ERAS[i].need) newEra = i;
+    }
+    if (newEra > state.era) {
+      state.era = newEra;
+      sfxEra();
+      toast(`🎉 ${ERAS[newEra].name} reached! (${ERAS[newEra].desc})`, true);
+      onEraAdvance(newEra);
+    }
+  }
+
+  function hasBuilding(kind) {
+    return state.entities.some((e) => e.cat === "building" && e.kind === kind);
+  }
+
+  function countBuilding(kind) {
+    return state.entities.filter((e) => e.cat === "building" && e.kind === kind).length;
+  }
+
+  function onEraAdvance(era) {
+    const vc = sceneMeta.village_center;
+    if (era === 1) {
+      if (countBuilding("hut") < 1) spawnBuilding("hut", vc.x - 32, vc.y - 14);
+      if (!hasBuilding("farm")) spawnBuilding("farm", vc.x + 36, vc.y + 18);
+      if (state.boats.length === 0) state.boats.push({ x: 545, y: 298, dir: 1, p: 0 });
+    } else if (era === 2) {
+      if (!hasBuilding("windmill")) spawnBuilding("windmill", vc.x - 54, vc.y + 8);
+      if (!hasBuilding("cottage")) spawnBuilding("cottage", vc.x + 30, vc.y - 10);
+    } else if (era === 3) {
+      if (!hasBuilding("market")) spawnBuilding("market", vc.x + 56, vc.y + 10);
+      if (!hasBuilding("dock")) spawnBuilding("dock", 514, 266);
+      if (state.boats.length < 2) state.boats.push({ x: 585, y: 318, dir: -1, p: 2 });
+    } else if (era === 4) {
+      if (!hasBuilding("lighthouse")) spawnBuilding("lighthouse", 522, 244);
+      if (!hasBuilding("solar_house")) spawnBuilding("solar_house", vc.x - 10, vc.y - 32);
+    }
+  }
+
+  function tryAutoBuild() {
+    const vc = sceneMeta.village_center;
+    const plots = sceneMeta.build_plots;
+    const pickFree = (role) => {
+      const p = plots.find((pl) => pl.role === role);
+      if (!p) return null;
+      const occupied = state.entities.some((e) => e.cat === "building" && dist(e.x, e.y, p.x, p.y) < 16);
+      return occupied ? null : p;
+    };
+
+    if (state.stock.wood >= 16 && countBuilding("hut") < 2) {
+      const p = pickFree("hut") || { x: vc.x + rand(-48, 48), y: vc.y + rand(-24, 24) };
+      if (!isWater(p.x, p.y)) {
+        state.stock.wood -= 16;
+        spawnBuilding("hut", p.x, p.y);
+        addProgress(28);
+        sfxBuild();
+        burst(p.x, p.y, "#e8c468", 10);
+        toast("Humans built a Timber Hut!");
+        return;
+      }
+    }
+    if (state.era >= 1 && state.stock.wood >= 12 && countBuilding("farm") < 2) {
+      const p = pickFree("farm") || { x: vc.x - 24, y: vc.y + 26 };
+      if (!isWater(p.x, p.y)) {
+        state.stock.wood -= 12;
+        spawnBuilding("farm", p.x, p.y);
+        addProgress(30);
+        sfxBuild();
+        toast("A new Wheat Farm plot was tilled!");
+        return;
+      }
+    }
+    if (state.era >= 2 && state.stock.stone >= 10 && state.stock.wood >= 14 && countBuilding("cottage") < 2) {
+      state.stock.stone -= 10; state.stock.wood -= 14;
+      const p = { x: vc.x + rand(-50, 50), y: vc.y + rand(-26, 22) };
+      if (!isWater(p.x, p.y)) {
+        spawnBuilding("cottage", p.x, p.y);
+        addProgress(45);
+        sfxBuild();
+        toast("A Stone Cottage rose in the valley!");
+        return;
+      }
+    }
+    if (state.era >= 4 && state.stock.ore >= 6 && countBuilding("solar_house") < 3) {
+      state.stock.ore -= 6;
+      const p = { x: vc.x + rand(-52, 52), y: vc.y + rand(-30, 20) };
+      if (!isWater(p.x, p.y)) {
+        spawnBuilding("solar_house", p.x, p.y);
+        addProgress(55);
+        sfxBuild();
+        toast("A clean Solar Home joined the harbor!");
+      }
+    }
+  }
+
+  // ---------------- Terrain Sculpting ----------------
+  function sculptTerrain(kind, wx, wy) {
+    const r = kind === "stone" ? 8 : 11;
+    const x0 = Math.max(0, Math.floor(wx - r));
+    const y0 = Math.max(0, Math.floor(wy - r * 0.72));
+    const x1 = Math.min(W - 1, Math.ceil(wx + r));
+    const y1 = Math.min(H - 1, Math.ceil(wy + r * 0.72));
+
+    const palettes = {
+      grass: ["#56884c", "#669856", "#76a65e"],
+      water: ["#3b93a8", "#2d7b94", "#4baac0"],
+      stone: ["#aaa9a5", "#b6b4b0", "#96989c"],
+      sand: ["#d8c28c", "#ceb27e", "#e2ce9e"],
+      snow: ["#dde4ee", "#cfdbe8", "#ebf0f6"],
+    };
+    const pal = palettes[kind];
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = (x - wx) / r;
+        const dy = (y - wy) / (r * 0.68);
+        if (dx * dx + dy * dy <= 1.0) {
+          const n = ((Math.sin(x * 0.6 + y * 1.3) + 1) * 0.5) * pal.length;
+          tctx.fillStyle = pal[Math.min(pal.length - 1, n | 0)];
+          tctx.fillRect(x, y, 1, 1);
+          const idx = y * W + x;
+          if (kind === "water") {
+            waterMask[idx] = 1;
+            walkMask[idx] = 0;
+          } else {
+            waterMask[idx] = 0;
+            walkMask[idx] = 1;
+          }
+        }
+      }
+    }
+    // Clean tiny brush feedback particles
+    if (Math.random() < 0.45) spawnParticle(wx, wy, rand(-14, 14), rand(-22, -6), pal[1], 0.35, 2, 40);
+  }
+
+  // ---------------- God Powers ----------------
+  function summonLightning(wx, wy) {
+    state.lightningFlash = 1.0;
+    state.shake = 5;
+    sfxThunder();
+    burst(wx, wy, "#f6ee9a", 16, 48);
+    // Draw jagged scorch mark
+    dctx.fillStyle = "rgba(42, 34, 38, 0.55)";
+    dctx.beginPath();
+    dctx.ellipse(wx, wy, 7, 4, 0, 0, Math.PI * 2);
+    dctx.fill();
+    // Ignite closest flora
+    for (const e of state.entities) {
+      if (e.cat === "flora" && e.wood > 0 && dist(e.x, e.y, wx, wy) < 28) {
+        e.burning = 8;
+        break;
+      }
+    }
+    // Draw transient bolt particle marker
+    state.particles.push({ kind: "bolt", x: wx, y: wy, life: 0.22, maxLife: 0.22 });
+    toast("Lightning struck the valley!");
+  }
+
+  function summonMeteor(wx, wy) {
+    state.meteors.push({
+      x: wx - 110,
+      y: wy - 140,
+      tx: wx,
+      ty: wy,
+      t: 0,
+      dur: 0.72,
+    });
+    toast("Incoming meteor!", true);
+  }
+
+  function impactMeteor(tx, ty) {
+    state.shake = 9;
+    state.lightningFlash = 0.75;
+    sfxMeteor();
+    // Crater decal
+    dctx.fillStyle = "rgba(56, 44, 42, 0.85)";
+    dctx.beginPath();
+    dctx.ellipse(tx, ty, 17, 10, 0, 0, Math.PI * 2);
+    dctx.fill();
+    dctx.fillStyle = "rgba(32, 24, 28, 0.85)";
+    dctx.beginPath();
+    dctx.ellipse(tx, ty + 1, 11, 6, 0, 0, Math.PI * 2);
+    dctx.fill();
+    burst(tx, ty, "#f29446", 26, 65);
+    burst(tx, ty, "#ffd876", 14, 45);
+    // Destroy trees inside blast radius and deposit ore!
+    state.entities = state.entities.filter((e) => {
+      if (e.cat === "flora" && dist(e.x, e.y, tx, ty) < 22) return false;
+      return true;
+    });
+    if (!isWater(tx, ty)) {
+      spawnFlora("ore_rock", tx - 5, ty + 2);
+      spawnFlora("ore_rock", tx + 6, ty - 2);
+    }
+  }
+
+  function applyBlessing(wx, wy) {
+    sfxPop();
+    burst(wx, wy, "#f6e47c", 18, 36);
+    state.stock.food += 18;
+    state.stock.wood += 12;
+    addProgress(18);
+    for (const e of state.entities) {
+      if (e.cat === "flora" && dist(e.x, e.y, wx, wy) < 60) {
+        e.burning = 0;
+        e.food = 30;
+        e.wood = 40;
+      }
+      if (e.cat === "human" && dist(e.x, e.y, wx, wy) < 70) {
+        e.hunger = 100;
+        e.energy = 100;
+        e.mood = "Inspired";
+      }
+    }
+    toast("Blessing boosted growth & villagers!");
+  }
+
+  // ---------------- Simulation Tick ----------------
+  function update(rawDt) {
+    const dt = Math.min(rawDt, 0.05);
+    const sdt = dt * state.speed;
+    state.simTime += sdt;
+
+    // Stepped 7 FPS water shader clock
+    state.waterAcc += dt;
+    if (state.waterAcc >= 1 / WATER_FPS) {
+      state.waterAcc -= 1 / WATER_FPS;
+      state.waterFrame = (state.waterFrame + 1) & 255;
+    }
+
+    // Screen shake & flash decay
+    state.shake = Math.max(0, state.shake - dt * 18);
+    state.lightningFlash = Math.max(0, state.lightningFlash - dt * 3.2);
+
+    // Day/night + season progression
+    if (sdt > 0) {
+      if (state.dayCycle) {
+        state.tod = (state.tod + sdt * 0.012) % 1;
+      }
+      state.dayTime += sdt;
+      if (state.dayTime >= 42) {
+        state.dayTime -= 42;
+        state.season = (state.season + 1) % 4;
+        if (state.season === 0) state.year++;
+      }
+
+      // Periodic rain growth bonus & weather storm lightning
+      if (state.weather === "rain" || state.weather === "storm") {
+        for (const e of state.entities) {
+          if (e.cat === "flora" && e.burning > 0) e.burning = 0;
+        }
+        if (state.weather === "storm") {
+          state.stormTimer -= sdt;
+          if (state.stormTimer <= 0) {
+            state.stormTimer = rand(3.5, 7.5);
+            const lx = rand(90, W - 90), ly = rand(80, H - 70);
+            if (!isWater(lx, ly)) summonLightning(lx, ly);
+          }
+        }
+      }
+
+      // Population growth
+      state.birthTimer -= sdt;
+      const humans = state.entities.filter((e) => e.cat === "human");
+      if (state.birthTimer <= 0) {
+        state.birthTimer = rand(22, 34);
+        if (state.stock.food >= 18 && humans.length < 24) {
+          state.stock.food -= 8;
+          const vc = sceneMeta.village_center;
+          spawnHuman(vc.x + rand(-18, 18), vc.y + rand(8, 26));
+          addProgress(12);
+          toast("A new villager joined the settlement!");
+        }
+      }
+
+      // Auto-build progression
+      state.buildTimer -= sdt;
+      if (state.buildTimer <= 0) {
+        state.buildTimer = rand(10, 16);
+        tryAutoBuild();
+      }
+
+      // Update entities
+      updateEntities(sdt);
+      updateBirdsAndBoats(sdt);
+    }
+
+    // Update meteors & particles (even slightly lively while paused at 0?)
+    for (let i = state.meteors.length - 1; i >= 0; i--) {
+      const m = state.meteors[i];
+      m.t += dt;
+      const u = clamp(m.t / m.dur, 0, 1);
+      const cx = m.x + (m.tx - m.x) * u;
+      const cy = m.y + (m.ty - m.y) * u;
+      spawnParticle(cx, cy, rand(-16, 16), rand(-16, 16), Math.random() < 0.5 ? "#ffae42" : "#ff5a36", 0.35, 2, 10);
+      if (u >= 1) {
+        impactMeteor(m.tx, m.ty);
+        state.meteors.splice(i, 1);
+      }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+        continue;
+      }
+      if (p.kind !== "bolt") {
+        p.vy += p.grav * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+    }
+
+    // Update rain/snow screen particles
+    if (state.weather === "rain" || state.weather === "storm" || state.weather === "snow" || state.season === 3) {
+      const isSnow = state.weather === "snow" || (state.weather === "clear" && state.season === 3);
+      for (const r of state.rainDrops) {
+        r.y += (isSnow ? 24 : r.s) * dt;
+        r.x += (isSnow ? Math.sin(state.simTime + r.y * 0.05) * 10 : -36) * dt;
+        if (r.y > H) { r.y = -4; r.x = Math.random() * (W + 40); }
+        if (r.x < -10) r.x += W + 20;
+      }
+    }
+
+    // Throttle HUD DOM updates
+    state.hudAcc += dt;
+    if (state.hudAcc >= 0.2) {
+      state.hudAcc = 0;
+      updateHUD();
+      if (state.selected) refreshInspector();
+    }
+  }
+
+  function updateEntities(dt) {
+    const vc = sceneMeta.village_center;
+    const toRemove = new Set();
+
+    for (const e of state.entities) {
+      if (e.cat === "flora") {
+        if (e.burning > 0) {
+          e.burning -= dt;
+          if (Math.random() < dt * 8) {
+            spawnParticle(e.x + rand(-5, 5), e.y - rand(6, 18), rand(-6, 6), -18, Math.random() < 0.5 ? "#ff9234" : "#ffd25a", 0.45, 2, -12);
+          }
+          if (e.burning <= 0) toRemove.add(e.id);
+        }
+        // Rain/clear slowly regenerates berries & trees
+        if (e.kind === "berry" && e.food < 28) e.food += dt * (state.weather === "rain" ? 1.8 : 0.6);
+        continue;
+      }
+
+      if (e.cat === "human") {
+        e.step += dt * 7;
+        e.hunger = Math.max(15, e.hunger - dt * 0.55);
+        e.energy = Math.max(20, e.energy - dt * 0.25);
+
+        // Move toward target
+        const dx = e.tx - e.x;
+        const dy = e.ty - e.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 3) {
+          const nx = e.x + (dx / d) * e.speed * dt;
+          const ny = e.y + (dy / d) * e.speed * dt;
+          if (isWalkable(nx, ny)) {
+            e.x = nx;
+            e.y = ny;
+          } else {
+            // Try sliding around river bank
+            if (isWalkable(nx, e.y)) e.x = nx;
+            else if (isWalkable(e.x, ny)) e.y = ny;
+            else e.taskTimer = 0;
+          }
+          if (Math.abs(dx) > 0.2) e.dir = dx >= 0 ? 1 : -1;
+        } else {
+          // Arrived at target! Perform job
+          e.taskTimer -= dt;
+          if (e.taskTimer <= 0) {
+            if (e.carry) {
+              // Delivered to village
+              state.stock[e.carry.type] += e.carry.amt;
+              addProgress(e.carry.amt * 0.65);
+              if (e.carry.type === "food") e.hunger = Math.min(100, e.hunger + 30);
+              e.carry = null;
+              e.task = "Resting";
+              e.mood = "Content";
+              e.taskTimer = rand(0.6, 1.5);
+            } else {
+              // Pick next meaningful job
+              assignHumanJob(e, vc);
+            }
+          }
+        }
+        continue;
+      }
+
+      if (e.cat === "animal") {
+        e.step += dt * (e.kind === "rabbit" ? 10 : 6);
+        e.wait -= dt;
+        const dx = e.tx - e.x;
+        const dy = e.ty - e.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 2.5) {
+          const nx = e.x + (dx / d) * e.speed * dt;
+          const ny = e.y + (dy / d) * e.speed * dt;
+          if (isWalkable(nx, ny)) {
+            e.x = nx; e.y = ny;
+            if (Math.abs(dx) > 0.1) e.dir = dx >= 0 ? 1 : -1;
+          } else {
+            e.wait = 0;
+          }
+        } else if (e.wait <= 0) {
+          e.wait = rand(1.4, 4.2);
+          // Try picking nearby walkable spot
+          for (let tries = 0; tries < 6; tries++) {
+            const tx = clamp(e.x + rand(-48, 48), 16, W - 16);
+            const ty = clamp(e.y + rand(-34, 34), 60, H - 16);
+            if (isWalkable(tx, ty)) { e.tx = tx; e.ty = ty; break; }
+          }
+        }
+      }
+    }
+
+    if (toRemove.size > 0) {
+      state.entities = state.entities.filter((e) => !toRemove.has(e.id));
+    }
+  }
+
+  function assignHumanJob(e, vc) {
+    const pickNearest = (pred) => {
+      let best = null, bd = 9999;
+      for (const o of state.entities) {
+        if (!pred(o)) continue;
+        const dd = dist(e.x, e.y, o.x, o.y);
+        if (dd < bd) { bd = dd; best = o; }
+      }
+      return best;
+    };
+
+    if (e.hunger < 55 || e.role === "farmer") {
+      const farm = pickNearest((o) => o.cat === "building" && o.kind === "farm");
+      const berry = pickNearest((o) => o.cat === "flora" && o.kind === "berry" && o.food >= 8);
+      const tgt = farm || berry;
+      if (tgt) {
+        e.tx = tgt.x + rand(-6, 6); e.ty = tgt.y + rand(-4, 4);
+        e.task = farm ? "Harvesting wheat" : "Picking berries";
+        e.carry = { type: "food", amt: farm ? 9 : 6 };
+        e.taskTimer = rand(1.2, 2.2);
+        return;
+      }
+    }
+
+    if (e.role === "gatherer") {
+      const tree = pickNearest((o) => o.cat === "flora" && ["oak", "pine", "maple", "palm"].includes(o.kind));
+      if (tree && Math.random() < 0.72) {
+        e.tx = tree.x + rand(-6, 6); e.ty = tree.y + 4;
+        e.task = "Gathering wood";
+        e.carry = { type: "wood", amt: 5 };
+        e.taskTimer = rand(1.4, 2.4);
+        return;
+      }
+    }
+
+    if (e.role === "builder" || e.role === "explorer") {
+      const ore = pickNearest((o) => o.cat === "flora" && (o.kind === "ore_rock" || o.kind === "boulder"));
+      if (ore && Math.random() < 0.65) {
+        e.tx = ore.x + rand(-5, 5); e.ty = ore.y + 4;
+        e.task = ore.kind === "ore_rock" ? "Mining ore" : "Quarrying stone";
+        e.carry = { type: ore.kind === "ore_rock" ? "ore" : "stone", amt: ore.kind === "ore_rock" ? 3 : 4 };
+        e.taskTimer = rand(1.5, 2.6);
+        return;
+      }
+    }
+
+    // Default: stroll near the village clearing or drop off
+    if (dist(e.x, e.y, vc.x, vc.y) > 70) {
+      e.tx = vc.x + rand(-34, 34);
+      e.ty = vc.y + rand(-18, 22);
+      e.task = "Returning home";
+    } else {
+      for (let t = 0; t < 6; t++) {
+        const tx = clamp(vc.x + rand(-88, 88), 24, W - 24);
+        const ty = clamp(vc.y + rand(-52, 70), 68, H - 24);
+        if (isWalkable(tx, ty)) { e.tx = tx; e.ty = ty; break; }
+      }
+      e.task = "Patrolling valley";
+    }
+    e.taskTimer = rand(1.0, 2.4);
+  }
+
+  function updateBirdsAndBoats(dt) {
+    for (const b of state.birds) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.phase += dt * 7;
+      if (b.x > W + 24) b.x = -20;
+      if (b.x < -24) b.x = W + 20;
+      if (b.y < 18 || b.y > H - 40) b.vy *= -1;
+    }
+    for (const bt of state.boats) {
+      bt.p += dt * 1.4;
+      bt.x += Math.cos(bt.p * 0.45) * 6 * dt;
+      bt.y += Math.sin(bt.p * 0.9) * 2.5 * dt;
+    }
+    for (const f of state.fish) {
+      f.p += dt * 2.0;
+    }
+  }
+
+  // ---------------- Rendering ----------------
+  function drawSprite(name, x, y, flip = false, alpha = 1.0, scale = 1.0) {
+    const m = manifest[name];
+    if (!m) return;
+    const dw = Math.round(m.w * scale);
+    const dh = Math.round(m.h * scale);
+    ctx.save();
+    if (alpha < 1) ctx.globalAlpha = alpha;
+    if (flip) {
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.scale(-1, 1);
+      ctx.drawImage(atlasImg, m.x, m.y, m.w, m.h, -Math.round(dw / 2), -dh, dw, dh);
+    } else {
+      ctx.drawImage(atlasImg, m.x, m.y, m.w, m.h, Math.round(x - dw / 2), Math.round(y - dh), dw, dh);
+    }
+    ctx.restore();
+  }
+
+  function drawWaterAnimation() {
+    const f = state.waterFrame;
+    // Cascading waterfall foam streaks (7 FPS stepped animation!)
+    ctx.fillStyle = "rgba(232, 248, 252, 0.85)";
+    for (let i = 0; i < fallCoords.length; i++) {
+      const [x, y] = fallCoords[i];
+      const oy = (y + f * 3) % 10;
+      if (oy < 3) ctx.fillRect(x, y, 1, 3);
+    }
+    // Twinkling river & ocean stepped glints
+    ctx.fillStyle = "rgba(202, 240, 248, 0.65)";
+    for (let i = 0; i < waterCoords.length; i++) {
+      const [x, y] = waterCoords[i];
+      if (((i + f) % 7) === 0) {
+        ctx.fillRect(x + ((f & 1) ? 1 : 0), y, 3, 1);
+      }
+    }
+    // Tiny fish shadows swimming beneath river surface
+    ctx.fillStyle = "rgba(24, 72, 92, 0.55)";
+    for (const fi of state.fish) {
+      const fx = Math.round(fi.x + Math.sin(fi.p) * 9);
+      const fy = Math.round(fi.y + Math.cos(fi.p * 0.7) * 3);
+      if (isWater(fx, fy)) {
+        ctx.fillRect(fx, fy, 3, 1);
+      }
+    }
+  }
+
+  function drawDayNightOverlay() {
+    // 0 = midnight, 0.25 = dawn, 0.5 = noon, 0.75 = sunset
+    const sun = Math.sin((state.tod - 0.15) * Math.PI * 2); // -1..1
+    const dusk = Math.max(0, 1 - Math.abs(state.tod - 0.74) * 8);
+    const dawn = Math.max(0, 1 - Math.abs(state.tod - 0.24) * 8);
+    const night = clamp((-sun + 0.15) * 0.85, 0, 1);
+
+    // Subtle real-time color grading over neutral cool-grey V6.2 albedo!
+    if (dawn > 0.02) {
+      ctx.fillStyle = `rgba(242, 168, 132, ${dawn * 0.16})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (dusk > 0.02) {
+      ctx.fillStyle = `rgba(238, 128, 72, ${dusk * 0.24})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (night > 0.04) {
+      ctx.fillStyle = `rgba(18, 28, 56, ${night * 0.52})`;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle stars twinkling across top sky corner
+      ctx.fillStyle = `rgba(242, 246, 255, ${night * 0.7})`;
+      for (const s of state.stars) {
+        if ((Math.sin(state.simTime * 2 + s.p) > 0.15) && s.y < 140) {
+          ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+        }
+      }
+
+      // Warm flickering point lights (campfires, huts, cottages, solar homes, lighthouse beam!)
+      for (const e of state.entities) {
+        if (e.cat !== "building") continue;
+        if (e.kind === "campfire") {
+          const rad = 32 + Math.sin(state.simTime * 11 + e.phase) * 3;
+          const g = ctx.createRadialGradient(e.x, e.y - 6, 2, e.x, e.y - 6, rad);
+          g.addColorStop(0, `rgba(255, 198, 92, ${0.42 * night})`);
+          g.addColorStop(1, "rgba(255, 120, 32, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(e.x, e.y - 6, rad, 0, Math.PI * 2); ctx.fill();
+        } else if (["hut", "cottage", "solar_house", "market"].includes(e.kind)) {
+          const g = ctx.createRadialGradient(e.x, e.y - 12, 2, e.x, e.y - 12, 26);
+          g.addColorStop(0, `rgba(255, 224, 134, ${0.30 * night})`);
+          g.addColorStop(1, "rgba(255, 196, 86, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(e.x, e.y - 12, 26, 0, Math.PI * 2); ctx.fill();
+        } else if (e.kind === "lighthouse") {
+          // Rotating coastal lighthouse search beam!
+          const ang = state.simTime * 1.1;
+          ctx.save();
+          ctx.translate(e.x, e.y - 46);
+          ctx.rotate(ang);
+          const g = ctx.createLinearGradient(0, 0, 120, 0);
+          g.addColorStop(0, `rgba(255, 244, 166, ${0.48 * night})`);
+          g.addColorStop(1, "rgba(255, 244, 166, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(120, -18);
+          ctx.lineTo(120, 18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Seasonal frost veil in Winter
+    if (state.season === 3 || state.weather === "snow") {
+      ctx.fillStyle = "rgba(218, 234, 248, 0.14)";
+      ctx.fillRect(0, 0, W, H);
+    }
+    // Overcast cool tint in Rain/Storm
+    if (state.weather === "rain" || state.weather === "storm") {
+      ctx.fillStyle = "rgba(38, 56, 78, 0.22)";
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0.2) {
+      ctx.translate(Math.round(rand(-state.shake, state.shake)), Math.round(rand(-state.shake, state.shake)));
+    }
+
+    // 1. Base V6.2 Master Terrain + Sculpted Overlays
+    ctx.drawImage(terrainCanvas, 0, 0);
+    ctx.drawImage(decalCanvas, 0, 0);
+
+    // 2. Stepped 7 FPS Pixel Water Shader
+    drawWaterAnimation();
+
+    // 3. Coastal wooden boats
+    for (const bt of state.boats) {
+      drawSprite("boat", bt.x, bt.y + Math.sin(bt.p) * 1.2, bt.dir < 0);
+    }
+
+    // 4. Y-sorted 2.5D sprites (Trees, Buildings, Humans, Animals) with shadows & X-Ray canopy!
+    const actors = state.entities.filter((e) => e.cat === "human" || e.cat === "animal");
+    const sorted = state.entities.slice().sort((a, b) => a.y - b.y);
+    const shadowShift = Math.cos(state.tod * Math.PI * 2) * 5;
+
+    for (const e of sorted) {
+      // Grounded elliptical shadow
+      if (e.cat === "flora" && ["oak", "pine", "maple", "palm"].includes(e.kind)) {
+        ctx.fillStyle = "rgba(26, 36, 30, 0.28)";
+        ctx.beginPath();
+        ctx.ellipse(e.x + shadowShift, e.y + 1, 10, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Check if any human/animal is directly behind this canopy -> Bayer-style X-Ray alpha!
+        let behind = false;
+        for (const a of actors) {
+          if (a.y < e.y && a.y > e.y - 34 && Math.abs(a.x - e.x) < 13) { behind = true; break; }
+        }
+        const sway = Math.round(Math.sin(state.simTime * 1.8 + e.phase) * 0.7);
+        drawSprite(e.kind, e.x + sway, e.y + 4, false, behind ? 0.56 : 1.0, e.scale);
+      } else if (e.cat === "flora") {
+        ctx.fillStyle = "rgba(26, 36, 30, 0.24)";
+        ctx.beginPath();
+        ctx.ellipse(e.x + 1, e.y + 1, 7, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawSprite(e.kind, e.x, e.y + 3);
+      } else if (e.cat === "building") {
+        ctx.fillStyle = "rgba(26, 36, 30, 0.26)";
+        const rx = e.kind === "campfire" ? 9 : e.kind === "farm" ? 18 : 16;
+        ctx.beginPath();
+        ctx.ellipse(e.x + shadowShift * 0.4, e.y + 2, rx, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawSprite(e.kind, e.x, e.y + 6);
+        // Animated spinning sails on Windmill!
+        if (e.kind === "windmill") {
+          ctx.save();
+          ctx.translate(Math.round(e.x), Math.round(e.y - 34));
+          ctx.rotate(state.simTime * 1.4 + e.phase);
+          for (let k = 0; k < 4; k++) {
+            ctx.rotate(Math.PI / 2);
+            ctx.fillStyle = "#523828";
+            ctx.fillRect(-1, 0, 2, 17);
+            ctx.fillStyle = "#efe8d4";
+            ctx.fillRect(1, 3, 4, 13);
+          }
+          ctx.restore();
+        }
+        // Subtle rising campfire smoke
+        if (e.kind === "campfire" && Math.random() < 0.14) {
+          spawnParticle(e.x + rand(-2, 2), e.y - 10, rand(-3, 5), -14, "rgba(218,220,224,0.65)", 1.0, 2, -6);
+        }
+      } else if (e.cat === "human") {
+        ctx.fillStyle = "rgba(22, 28, 28, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y + 1, 4, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const frame = Math.floor(e.step) & 1;
+        drawSprite(`human_${e.role}_${frame}`, e.x, e.y + 2, e.dir < 0);
+        // Highlight ring when selected
+        if (state.selected && state.selected.id === e.id) {
+          ctx.strokeStyle = "#f2d672";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(Math.round(e.x - 7), Math.round(e.y - 19), 14, 21);
+        }
+      } else if (e.cat === "animal") {
+        ctx.fillStyle = "rgba(22, 28, 28, 0.28)";
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y + 1, e.kind === "rabbit" ? 3 : 6, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const hop = e.kind === "rabbit" ? Math.abs(Math.sin(e.step)) * 2.5 : 0;
+        drawSprite(e.kind, e.x, e.y + 2 - hop, e.dir < 0);
+        if (state.selected && state.selected.id === e.id) {
+          ctx.strokeStyle = "#f2d672";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(Math.round(e.x - 9), Math.round(e.y - 18), 18, 20);
+        }
+      }
+    }
+
+    // 5. Soaring birds & ground shadows
+    for (const b of state.birds) {
+      ctx.fillStyle = "rgba(22, 30, 32, 0.16)";
+      ctx.fillRect(Math.round(b.x), Math.round(b.y), 4, 2);
+      const wing = Math.sin(b.phase) * 2;
+      drawSprite("bird", b.x, b.y - b.alt + wing, b.vx < 0);
+    }
+
+    // 6. Meteors
+    for (const m of state.meteors) {
+      const u = clamp(m.t / m.dur, 0, 1);
+      const cx = m.x + (m.tx - m.x) * u;
+      const cy = m.y + (m.ty - m.y) * u;
+      ctx.fillStyle = "#ffae42";
+      ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff1b8";
+      ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 7. Particles & Lightning bolts
+    for (const p of state.particles) {
+      if (p.kind === "bolt") {
+        ctx.strokeStyle = `rgba(255, 250, 198, ${p.life / p.maxLife})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p.x + 12, 0);
+        ctx.lineTo(p.x - 6, p.y * 0.35);
+        ctx.lineTo(p.x + 8, p.y * 0.68);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        continue;
+      }
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // 8. Rain / Snow overlay
+    if (state.weather === "rain" || state.weather === "storm") {
+      ctx.fillStyle = "rgba(186, 224, 248, 0.55)";
+      for (const r of state.rainDrops) {
+        ctx.fillRect(Math.round(r.x), Math.round(r.y), 1, 5);
+      }
+    } else if (state.weather === "snow" || (state.weather === "clear" && state.season === 3)) {
+      ctx.fillStyle = "rgba(242, 248, 255, 0.85)";
+      for (const r of state.rainDrops) {
+        ctx.fillRect(Math.round(r.x), Math.round(r.y), 2, 2);
+      }
+    }
+
+    // 9. Real-Time Day / Night / Season Grading
+    drawDayNightOverlay();
+
+    // 10. Lightning / Meteor white flash
+    if (state.lightningFlash > 0.01) {
+      ctx.fillStyle = `rgba(255, 250, 225, ${state.lightningFlash * 0.55})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.restore();
+  }
+
+  // ---------------- HUD & Inspector ----------------
+  function updateHUD() {
+    const curEra = ERAS[state.era];
+    const nextEra = ERAS[state.era + 1];
+    elEraName.textContent = curEra.name;
+    let pct = 100;
+    if (nextEra) {
+      pct = clamp(((state.progress - curEra.need) / (nextEra.need - curEra.need)) * 100, 0, 100);
+    }
+    elEraPct.textContent = `${Math.round(pct)}%`;
+    elEraFill.style.width = `${pct}%`;
+    elEraBar.setAttribute("aria-valuenow", String(Math.round(pct)));
+
+    const humans = state.entities.filter((e) => e.cat === "human").length;
+    const animals = state.entities.filter((e) => e.cat === "animal").length + state.birds.length;
+    elTime.textContent = `Y${state.year} ${SEASONS[state.season]}`;
+    elHumans.textContent = String(humans);
+    elAnimals.textContent = String(animals);
+    elWood.textContent = String(Math.floor(state.stock.wood));
+    elFood.textContent = String(Math.floor(state.stock.food));
+    elStone.textContent = `${Math.floor(state.stock.stone)}${state.stock.ore > 0 ? `+${Math.floor(state.stock.ore)}` : ""}`;
+  }
+
+  function refreshInspector() {
+    const e = state.selected;
+    if (!e || !state.entities.includes(e)) {
+      inspector.hidden = true;
+      state.selected = null;
+      return;
+    }
+    inspector.hidden = false;
+    if (e.cat === "human") {
+      inspTitle.textContent = e.name;
+      inspSub.textContent = `${ROLE_COLORS[e.role]} · ${e.mood}`;
+      inspBody.innerHTML =
+        `<div class="insp-row"><span>Task</span><span>${e.task}</span></div>` +
+        `<div class="insp-row"><span>Age</span><span>${e.age} yrs</span></div>` +
+        `<div class="insp-row"><span>Hunger</span><span>${Math.round(e.hunger)}%</span></div>` +
+        `<div class="insp-row"><span>Energy</span><span>${Math.round(e.energy)}%</span></div>` +
+        `<div class="insp-row"><span>Carrying</span><span>${e.carry ? `${e.carry.amt} ${e.carry.type}` : "Nothing"}</span></div>`;
+    } else if (e.cat === "animal") {
+      inspTitle.textContent = e.kind[0].toUpperCase() + e.kind.slice(1);
+      inspSub.textContent = "Wild Fauna";
+      inspBody.innerHTML =
+        `<div class="insp-row"><span>Status</span><span>Grazing & roaming</span></div>` +
+        `<div class="insp-row"><span>Health</span><span>${Math.round(e.hp)}%</span></div>`;
+    } else if (e.cat === "building") {
+      inspTitle.textContent = e.kind.replace("_", " ").replace(/\b\w/g, (m) => m.toUpperCase());
+      inspSub.textContent = "Settlement Structure";
+      inspBody.innerHTML =
+        `<div class="insp-row"><span>Era</span><span>${ERAS[state.era].name}</span></div>` +
+        `<div class="insp-row"><span>Condition</span><span>100%</span></div>`;
+    } else {
+      inspTitle.textContent = e.kind.replace("_", " ").replace(/\b\w/g, (m) => m.toUpperCase());
+      inspSub.textContent = "Natural Resource";
+      inspBody.innerHTML =
+        `<div class="insp-row"><span>Wood</span><span>${e.wood}</span></div>` +
+        `<div class="insp-row"><span>Food</span><span>${Math.round(e.food)}</span></div>` +
+        `<div class="insp-row"><span>Stone/Ore</span><span>${e.stone}/${e.ore}</span></div>`;
+    }
+  }
+
+  // ---------------- Responsive Viewport Layout ----------------
+  function layoutCanvas() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const fit = Math.min(vw / W, vh / H);
+    const scale = Math.max(0.45, fit * state.zoom);
+    canvas.style.width = `${Math.round(W * scale)}px`;
+    canvas.style.height = `${Math.round(H * scale)}px`;
+    canvas.style.transform = `translate(${Math.round(state.panX)}px, ${Math.round(state.panY)}px)`;
+  }
+
+  function clientToWorld(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / rect.width) * W,
+      y: ((clientY - rect.top) / rect.height) * H,
+    };
+  }
+
+  // ---------------- Pointer Interactions ----------------
+  let painting = false;
+  let panning = false;
+  let panStartX = 0, panStartY = 0, startPanX = 0, startPanY = 0;
+
+  function applyToolAt(wx, wy, isDrag = false) {
+    if (wx < 0 || wx >= W || wy < 0 || wy >= H) return;
+    const cat = state.toolCat;
+    const sub = state.toolSub[cat];
+
+    if (cat === "inspect" && !isDrag) {
+      let best = null, bd = 20;
+      for (const e of state.entities) {
+        const d = dist(wx, wy, e.x, e.y - (e.cat === "flora" ? 10 : 8));
+        if (d < bd) { bd = d; best = e; }
+      }
+      state.selected = best;
+      refreshInspector();
+      if (best) sfxPop();
+      return;
+    }
+
+    if (cat === "terrain") {
+      sculptTerrain(sub, wx, wy);
+      return;
+    }
+
+    if (isDrag) return;
+
+    if (cat === "human") {
+      if (isWater(wx, wy)) { toast("Place humans on dry land!"); return; }
+      spawnHuman(wx, wy);
+      burst(wx, wy, "#e8c468", 8);
+      addProgress(6);
+      sfxPop();
+    } else if (cat === "animal") {
+      if (sub !== "bird" && isWater(wx, wy)) { toast("Place land animals on dry ground!"); return; }
+      spawnAnimal(sub, wx, wy);
+      burst(wx, wy, "#9fd89c", 7);
+      sfxPop();
+    } else if (cat === "flora") {
+      if (isWater(wx, wy)) { toast("Cannot plant trees in water!"); return; }
+      spawnFlora(sub, wx, wy);
+      burst(wx, wy, "#72bf78", 8);
+      sfxPop();
+    } else if (cat === "build") {
+      if (isWater(wx, wy) && sub !== "dock") { toast("Build structures on land!"); return; }
+      spawnBuilding(sub, wx, wy);
+      addProgress(22);
+      burst(wx, wy, "#e8c468", 12);
+      sfxBuild();
+    } else if (cat === "weather") {
+      if (sub === "bless") applyBlessing(wx, wy);
+      else {
+        state.weather = sub;
+        toast(`Weather changed to ${sub}.`);
+        sfxPop();
+      }
+    } else if (cat === "disaster") {
+      if (sub === "meteor") summonMeteor(wx, wy);
+      else summonLightning(wx, wy);
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (ev) => {
+    initAudio();
+    if (ev.button === 1 || ev.button === 2 || ev.shiftKey) {
+      panning = true;
+      panStartX = ev.clientX; panStartY = ev.clientY;
+      startPanX = state.panX; startPanY = state.panY;
+      return;
+    }
+    const { x, y } = clientToWorld(ev.clientX, ev.clientY);
+    painting = true;
+    applyToolAt(x, y, false);
+  });
+
+  window.addEventListener("pointermove", (ev) => {
+    if (panning) {
+      state.panX = startPanX + (ev.clientX - panStartX);
+      state.panY = startPanY + (ev.clientY - panStartY);
+      layoutCanvas();
+      return;
+    }
+    if (painting && state.toolCat === "terrain") {
+      const { x, y } = clientToWorld(ev.clientX, ev.clientY);
+      applyToolAt(x, y, true);
+    }
+  });
+
+  window.addEventListener("pointerup", () => { painting = false; panning = false; });
+  canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+  viewport.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+    state.zoom = clamp(state.zoom * factor, 0.75, 4.0);
+    layoutCanvas();
+  }, { passive: false });
+
+  // ---------------- UI Dock Wiring ----------------
+  function renderSubbar() {
+    const vars = TOOL_VARIANTS[state.toolCat] || [];
+    if (!vars.length) {
+      subbar.hidden = true;
+      subbar.innerHTML = "";
+      return;
+    }
+    subbar.hidden = false;
+    subbar.innerHTML = "";
+    for (const v of vars) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sub-btn" + (state.toolSub[state.toolCat] === v.id ? " active" : "");
+      btn.innerHTML = `<span aria-hidden="true">${v.icon}</span><span>${v.label}</span>`;
+      btn.addEventListener("click", () => {
+        initAudio();
+        state.toolSub[state.toolCat] = v.id;
+        if (state.toolCat === "weather" && v.id !== "bless") {
+          state.weather = v.id;
+          toast(`Weather: ${v.label}`);
+        }
+        renderSubbar();
+      });
+      subbar.appendChild(btn);
+    }
+  }
+
+  document.querySelectorAll(".tool-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      initAudio();
+      document.querySelectorAll(".tool-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.toolCat = btn.dataset.cat;
+      renderSubbar();
+    });
+  });
+
+  document.querySelectorAll("[data-speed]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      initAudio();
+      setSpeed(Number(btn.dataset.speed));
+    });
+  });
+
+  function setSpeed(s) {
+    state.speed = s;
+    document.querySelectorAll("[data-speed]").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.speed) === s);
+    });
+  }
+
+  document.getElementById("btnDayCycle").addEventListener("click", () => {
+    state.dayCycle = !state.dayCycle;
+    if (!state.dayCycle) state.tod = 0.45;
+    toast(state.dayCycle ? "Day/night cycle ON" : "Locked to bright daylight");
+  });
+
+  document.getElementById("btnSound").addEventListener("click", (ev) => {
+    initAudio();
+    state.soundOn = !state.soundOn;
+    ev.currentTarget.textContent = state.soundOn ? "🔊" : "🔇";
+    if (state.soundOn) sfxPop();
+  });
+
+  document.getElementById("btnCenter").addEventListener("click", () => {
+    state.zoom = 1; state.panX = 0; state.panY = 0; layoutCanvas();
+  });
+
+  document.getElementById("btnReset").addEventListener("click", () => {
+    initWorld();
+  });
+
+  document.getElementById("inspClose").addEventListener("click", () => {
+    state.selected = null;
+    inspector.hidden = true;
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === " ") { ev.preventDefault(); setSpeed(state.speed === 0 ? 1 : 0); }
+    else if (ev.key === "1") setSpeed(1);
+    else if (ev.key === "2") setSpeed(2);
+    else if (ev.key === "4") setSpeed(4);
+    else if (ev.key === "r" || ev.key === "R") { state.zoom = 1; state.panX = 0; state.panY = 0; layoutCanvas(); }
+    else if (ev.key === "Escape") {
+      state.toolCat = "inspect";
+      document.querySelectorAll(".tool-btn").forEach((b) => b.classList.toggle("active", b.dataset.cat === "inspect"));
+      renderSubbar();
+    } else if (ev.key === "+" || ev.key === "=") {
+      state.zoom = clamp(state.zoom * 1.15, 0.75, 4.0); layoutCanvas();
+    } else if (ev.key === "-") {
+      state.zoom = clamp(state.zoom / 1.15, 0.75, 4.0); layoutCanvas();
+    } else if (ev.key === "ArrowLeft" || ev.key === "a" || ev.key === "A") { state.panX += 24; layoutCanvas(); }
+    else if (ev.key === "ArrowRight" || ev.key === "d" || ev.key === "D") { state.panX -= 24; layoutCanvas(); }
+    else if (ev.key === "ArrowUp" || ev.key === "w" || ev.key === "W") { state.panY += 24; layoutCanvas(); }
+    else if (ev.key === "ArrowDown" || ev.key === "s" || ev.key === "S") { state.panY -= 24; layoutCanvas(); }
+  });
+
+  window.addEventListener("resize", layoutCanvas);
+
+  // ---------------- Main Loop ----------------
+  let lastT = performance.now();
+  function loop(now) {
+    const dt = (now - lastT) / 1000;
+    lastT = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Expose tiny read-only debug handle for testing
+  window.__terra = { state, applyToolAt, addProgress, summonMeteor, initWorld };
+
+  loadAssets()
+    .then(() => {
+      initWorld();
+      renderSubbar();
+      layoutCanvas();
+      loader.classList.add("done");
+      setTimeout(() => loader.remove(), 350);
+      requestAnimationFrame(loop);
+    })
+    .catch((err) => {
+      console.error("Terra Pixel failed to load assets:", err);
+      loader.querySelector(".loader-sub").textContent = "Failed to load assets. Refresh to retry.";
+    });
+})();
