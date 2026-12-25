@@ -165,6 +165,12 @@
     stormTimer: 3,
     toastTimer: 0,
     hudAcc: 0,
+    saveAcc: 0,
+    lastActiveAt: Date.now(),
+    terrainDirty: false,
+    decalDirty: false,
+    cachedTerrainUrl: null,
+    cachedDecalUrl: null,
     audioCtx: null,
   };
 
@@ -654,6 +660,7 @@
         }
       }
     }
+    state.terrainDirty = true;
     // Clean tiny brush feedback particles
     if (Math.random() < 0.45) spawnParticle(wx, wy, rand(-14, 14), rand(-22, -6), pal[1], 0.35, 2, 40);
   }
@@ -669,6 +676,7 @@
     dctx.beginPath();
     dctx.ellipse(wx, wy, 7, 4, 0, 0, Math.PI * 2);
     dctx.fill();
+    state.decalDirty = true;
     // Ignite closest flora
     for (const e of state.entities) {
       if (e.cat === "flora" && e.wood > 0 && dist(e.x, e.y, wx, wy) < 28) {
@@ -706,6 +714,7 @@
     dctx.beginPath();
     dctx.ellipse(tx, ty + 1, 11, 6, 0, 0, Math.PI * 2);
     dctx.fill();
+    state.decalDirty = true;
     burst(tx, ty, "#f29446", 26, 65);
     burst(tx, ty, "#ffd876", 14, 45);
     // Destroy trees inside blast radius and deposit ore!
@@ -855,6 +864,13 @@
       state.hudAcc = 0;
       updateHUD();
       if (state.selected) refreshInspector();
+    }
+
+    // Periodic autosave (every 5s)
+    state.saveAcc += dt;
+    if (state.saveAcc >= 5.0) {
+      state.saveAcc = 0;
+      saveGame();
     }
   }
 
@@ -1567,7 +1583,13 @@
   });
 
   document.getElementById("btnReset").addEventListener("click", () => {
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+    state.terrainDirty = false;
+    state.decalDirty = false;
+    state.cachedTerrainUrl = null;
+    state.cachedDecalUrl = null;
     initWorld();
+    saveGame();
   });
 
   document.getElementById("inspClose").addEventListener("click", () => {
@@ -1597,6 +1619,259 @@
 
   window.addEventListener("resize", layoutCanvas);
 
+  // ---------------- Save Persistence & Background/Offline Progression ----------------
+  const SAVE_KEY = "terra_pixel_save_v1";
+  const MAX_OFFLINE_SEC = 86400; // cap catch-up at 24 hours
+
+  function formatDuration(sec) {
+    if (sec < 60) return `${Math.round(sec)}s`;
+    const m = Math.floor(sec / 60);
+    if (m < 60) return `${m}m`;
+    const h = Math.floor(m / 60);
+    const remM = m % 60;
+    return remM > 0 ? `${h}h ${remM}m` : `${h}h`;
+  }
+
+  function saveGame() {
+    if (!masterImg || !sceneMeta) return;
+    try {
+      if (state.terrainDirty) {
+        state.cachedTerrainUrl = terrainCanvas.toDataURL("image/png");
+        state.terrainDirty = false;
+      }
+      if (state.decalDirty) {
+        state.cachedDecalUrl = decalCanvas.toDataURL("image/png");
+        state.decalDirty = false;
+      }
+      state.lastActiveAt = Date.now();
+      const payload = {
+        v: 1,
+        savedAt: state.lastActiveAt,
+        speed: state.speed,
+        dayCycle: state.dayCycle,
+        tod: state.tod,
+        year: state.year,
+        season: state.season,
+        dayTime: state.dayTime,
+        weather: state.weather,
+        era: state.era,
+        progress: state.progress,
+        stock: state.stock,
+        entities: state.entities,
+        birds: state.birds,
+        boats: state.boats,
+        fish: state.fish,
+        nextId: state.nextId,
+        simTime: state.simTime,
+        birthTimer: state.birthTimer,
+        buildTimer: state.buildTimer,
+        terrainUrl: state.cachedTerrainUrl,
+        decalUrl: state.cachedDecalUrl,
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    } catch (err) {
+      // If quota exceeded, retry without cached terrain/decal image blobs
+      try {
+        const lean = {
+          v: 1,
+          savedAt: Date.now(),
+          speed: state.speed,
+          dayCycle: state.dayCycle,
+          tod: state.tod,
+          year: state.year,
+          season: state.season,
+          dayTime: state.dayTime,
+          weather: state.weather,
+          era: state.era,
+          progress: state.progress,
+          stock: state.stock,
+          entities: state.entities,
+          birds: state.birds,
+          boats: state.boats,
+          fish: state.fish,
+          nextId: state.nextId,
+          simTime: state.simTime,
+          birthTimer: state.birthTimer,
+          buildTimer: state.buildTimer,
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(lean));
+      } catch (_) {}
+    }
+  }
+
+  function applyOfflineProgress(rawSec) {
+    if (state.speed === 0) return;
+    const elapsed = clamp(rawSec, 0, MAX_OFFLINE_SEC);
+    if (elapsed < 5) return;
+
+    const effSec = elapsed * clamp(state.speed, 1, 2);
+    const startEra = state.era;
+
+    // 1. Advance time of day, seasons & years
+    if (state.dayCycle) {
+      state.tod = (state.tod + effSec * 0.012) % 1;
+    }
+    state.dayTime += effSec;
+    while (state.dayTime >= 42) {
+      state.dayTime -= 42;
+      state.season = (state.season + 1) % 4;
+      if (state.season === 0) state.year++;
+    }
+    state.simTime += effSec;
+
+    // 2. Simulate resource gathering by living humans & farms
+    const humans = state.entities.filter((e) => e.cat === "human");
+    const farms = countBuilding("farm");
+    const gatherers = humans.filter((h) => h.role === "gatherer").length;
+    const farmers = humans.filter((h) => h.role === "farmer").length;
+    const builders = humans.filter((h) => h.role === "builder" || h.role === "explorer").length;
+
+    const cycles = effSec / 9.0; // ~1 delivery per 9 seconds per worker
+    const woodGain = Math.round(cycles * gatherers * 2.4);
+    const foodGain = Math.round(cycles * (farmers * 3.0 + farms * 1.8));
+    const stoneGain = Math.round(cycles * builders * 1.3);
+    const oreGain = Math.round(cycles * builders * 0.45);
+
+    state.stock.wood += woodGain;
+    state.stock.food += foodGain;
+    state.stock.stone += stoneGain;
+    state.stock.ore += oreGain;
+
+    // 3. Simulate offline population growth (capped at 24)
+    const births = Math.min(
+      Math.max(0, 24 - humans.length),
+      Math.floor(effSec / 55),
+      Math.floor(state.stock.food / 24)
+    );
+    const vc = sceneMeta.village_center;
+    for (let i = 0; i < births; i++) {
+      state.stock.food -= 8;
+      spawnHuman(vc.x + rand(-18, 18), vc.y + rand(8, 26));
+    }
+
+    // 4. Advance civilization progress & auto-build structures
+    const progGain = (woodGain + foodGain + stoneGain) * 0.32 + births * 12 + oreGain * 0.8;
+    addProgress(progGain);
+    const buildTries = Math.min(6, Math.floor(effSec / 25));
+    for (let i = 0; i < buildTries; i++) {
+      tryAutoBuild();
+    }
+
+    // 5. Regenerate berries & clear fires if long enough passed
+    for (const e of state.entities) {
+      if (e.cat === "flora") {
+        e.burning = 0;
+        if (e.kind === "berry") e.food = 28;
+      } else if (e.cat === "human") {
+        e.hunger = Math.min(100, e.hunger + 20);
+        e.energy = 100;
+      }
+    }
+
+    // 6. Summary notification
+    const parts = [];
+    if (woodGain > 0) parts.push(`+${woodGain} wood`);
+    if (foodGain > 0) parts.push(`+${foodGain} food`);
+    if (stoneGain > 0) parts.push(`+${stoneGain} stone`);
+    if (births > 0) parts.push(`+${births} villagers`);
+    if (state.era > startEra) parts.push(`reached ${ERAS[state.era].name}`);
+    const summary = parts.length ? parts.join(", ") : "peaceful valley";
+    toast(`⏳ Away ${formatDuration(elapsed)}: ${summary}`, true);
+    updateHUD();
+    saveGame();
+  }
+
+  async function loadGame() {
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (_) { return false; }
+    if (!raw) return false;
+    try {
+      const d = JSON.parse(raw);
+      if (!d || d.v !== 1 || !Array.isArray(d.entities)) return false;
+
+      state.speed = typeof d.speed === "number" ? d.speed : 1;
+      state.dayCycle = typeof d.dayCycle === "boolean" ? d.dayCycle : true;
+      state.tod = typeof d.tod === "number" ? d.tod : 0.28;
+      state.year = d.year || 1;
+      state.season = d.season || 0;
+      state.dayTime = d.dayTime || 0;
+      state.weather = d.weather || "clear";
+      state.era = d.era || 0;
+      state.progress = d.progress || 0;
+      state.stock = Object.assign({ wood: 14, food: 24, stone: 8, ore: 0 }, d.stock || {});
+      state.entities = d.entities;
+      state.birds = Array.isArray(d.birds) ? d.birds : [];
+      state.boats = Array.isArray(d.boats) ? d.boats : [];
+      state.fish = Array.isArray(d.fish) ? d.fish : [];
+      state.nextId = d.nextId || (state.entities.length + 10);
+      state.simTime = d.simTime || 0;
+      state.birthTimer = typeof d.birthTimer === "number" ? d.birthTimer : 16;
+      state.buildTimer = typeof d.buildTimer === "number" ? d.buildTimer : 7;
+      state.cachedTerrainUrl = d.terrainUrl || null;
+      state.cachedDecalUrl = d.decalUrl || null;
+
+      // Sync speed buttons in UI
+      setSpeed(state.speed);
+
+      // Restore sculpted terrain & decals if present
+      if (d.terrainUrl) {
+        try {
+          const im = await loadImage(d.terrainUrl);
+          tctx.clearRect(0, 0, W, H);
+          tctx.drawImage(im, 0, 0);
+        } catch (_) {}
+      }
+      if (d.decalUrl) {
+        try {
+          const dm = await loadImage(d.decalUrl);
+          dctx.clearRect(0, 0, W, H);
+          dctx.drawImage(dm, 0, 0);
+        } catch (_) {}
+      }
+
+      updateHUD();
+      const elapsedSec = (Date.now() - (d.savedAt || Date.now())) / 1000;
+      if (elapsedSec >= 5) {
+        applyOfflineProgress(elapsedSec);
+      } else {
+        toast("Welcome back! Valley loaded.", true);
+      }
+      state.lastActiveAt = Date.now();
+      return true;
+    } catch (err) {
+      console.warn("Could not load save:", err);
+      return false;
+    }
+  }
+
+  // Save on exit / background and catch up when returning!
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      saveGame();
+    } else {
+      const elapsed = (Date.now() - state.lastActiveAt) / 1000;
+      state.lastActiveAt = Date.now();
+      lastT = performance.now();
+      if (elapsed >= 5) applyOfflineProgress(elapsed);
+    }
+  });
+  window.addEventListener("pagehide", saveGame);
+  window.addEventListener("beforeunload", saveGame);
+
+  // Capacitor native Android lifecycle hook (no-op on web)
+  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+    window.Capacitor.Plugins.App.addListener("appStateChange", ({ isActive }) => {
+      if (!isActive) {
+        saveGame();
+      } else {
+        const elapsed = (Date.now() - state.lastActiveAt) / 1000;
+        state.lastActiveAt = Date.now();
+        lastT = performance.now();
+        if (elapsed >= 5) applyOfflineProgress(elapsed);
+      }
+    });
+  }
+
   // ---------------- Main Loop ----------------
   let lastT = performance.now();
   function loop(now) {
@@ -1608,11 +1883,15 @@
   }
 
   // Expose tiny read-only debug handle for testing
-  window.__terra = { state, applyToolAt, addProgress, summonMeteor, initWorld };
+  window.__terra = { state, applyToolAt, addProgress, summonMeteor, initWorld, saveGame, applyOfflineProgress };
 
   loadAssets()
-    .then(() => {
-      initWorld();
+    .then(async () => {
+      const loaded = await loadGame();
+      if (!loaded) {
+        initWorld();
+        saveGame();
+      }
       renderSubbar();
       layoutCanvas();
       loader.classList.add("done");
